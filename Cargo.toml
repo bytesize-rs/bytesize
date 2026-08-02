@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-exclude = ["ensure-no-std"]
+exclude = ["ensure-no-alloc", "ensure-no-std"]
 
 [workspace.package]
 repository = "https://github.com/bytesize-rs/bytesize"

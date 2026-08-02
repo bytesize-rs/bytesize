@@ -1,10 +1,9 @@
-use alloc::{borrow::ToOwned as _, format, string::String};
 use core::{fmt, str};
 
 use super::ByteSize;
 
 impl str::FromStr for ByteSize {
-    type Err = String;
+    type Err = ByteSizeParseError;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         // Ignore spaces and horizontal tabs around the value and before the unit.
@@ -20,14 +19,12 @@ impl str::FromStr for ByteSize {
         let (whole, fraction) = number.split_once('.').unwrap_or((number, ""));
 
         if whole.is_empty() && fraction.is_empty() {
-            return Err(format!(
-                "Failed to parse byte size {value:?}: expected a number"
-            ));
+            return Err(ByteSizeParseError(ByteSizeParseErrorKind::ExpectedNumber));
         }
 
         if fraction.contains('.') {
-            return Err(format!(
-                "Failed to parse byte size {value:?}: multiple decimal points"
+            return Err(ByteSizeParseError(
+                ByteSizeParseErrorKind::MultipleDecimalPoints,
             ));
         }
 
@@ -36,9 +33,9 @@ impl str::FromStr for ByteSize {
         } else {
             let suffix = value[number.len()..].trim_start_matches(WHITESPACE);
 
-            suffix.parse::<Unit>().map_err(|UnitParseError(unit)| {
-                format!("Failed to parse byte size {value:?}: unknown unit {unit:?}")
-            })?
+            suffix
+                .parse::<Unit>()
+                .map_err(|err| ByteSizeParseError(ByteSizeParseErrorKind::UnknownUnit(err)))?
         };
 
         Ok(Self(scaled_bytes(whole, fraction, unit.factor())))
@@ -84,6 +81,41 @@ where
         .map(|ch| ch.len_utf8())
         .sum();
     &s[..offset]
+}
+
+/// Error returned when parsing a [`ByteSize`] fails.
+///
+/// For an unknown unit, [`Error::source`](core::error::Error::source) returns
+/// the underlying [`UnitParseError`]. Numeric errors have no source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ByteSizeParseError(ByteSizeParseErrorKind);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ByteSizeParseErrorKind {
+    ExpectedNumber,
+    MultipleDecimalPoints,
+    UnknownUnit(UnitParseError),
+}
+
+impl fmt::Display for ByteSizeParseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Failed to parse byte size: ")?;
+
+        match &self.0 {
+            ByteSizeParseErrorKind::ExpectedNumber => f.write_str("expected a number"),
+            ByteSizeParseErrorKind::MultipleDecimalPoints => f.write_str("multiple decimal points"),
+            ByteSizeParseErrorKind::UnknownUnit(err) => write!(f, "unknown unit {:?}", err.unit()),
+        }
+    }
+}
+
+impl core::error::Error for ByteSizeParseError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match &self.0 {
+            ByteSizeParseErrorKind::UnknownUnit(err) => Some(err),
+            _ => None,
+        }
+    }
 }
 
 /// Scale unit.
@@ -314,41 +346,59 @@ impl str::FromStr for Unit {
             _ if unit.eq_ignore_ascii_case("ei") | unit.eq_ignore_ascii_case("eib") => {
                 Ok(Self::ExbiByte)
             }
-            _ => Err(UnitParseError(to_string_truncate(unit))),
+            _ => Err(UnitParseError::new(unit)),
         }
-    }
-}
-
-/// Safely truncates
-fn to_string_truncate(unit: &str) -> String {
-    const MAX_UNIT_LEN: usize = 3;
-
-    if unit.len() > MAX_UNIT_LEN {
-        // TODO(MSRV 1.91): use ceil_char_boundary
-
-        if unit.is_char_boundary(3) {
-            format!("{}...", &unit[..3])
-        } else if unit.is_char_boundary(4) {
-            format!("{}...", &unit[..4])
-        } else if unit.is_char_boundary(5) {
-            format!("{}...", &unit[..5])
-        } else if unit.is_char_boundary(6) {
-            format!("{}...", &unit[..6])
-        } else {
-            unreachable!("A UTF-8 character boundary must occur within four bytes")
-        }
-    } else {
-        unit.to_owned()
     }
 }
 
 /// Error returned when parsing a [`Unit`] fails.
-#[derive(Debug)]
-pub struct UnitParseError(String);
+///
+/// The error stores the first three bytes of the unit, extended to the next
+/// UTF-8 character boundary if necessary. An ellipsis indicates omitted text.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct UnitParseError {
+    bytes: [u8; 9],
+    len: u8,
+}
+
+impl UnitParseError {
+    fn new(unit: &str) -> Self {
+        // Up to six bytes for the prefix and three for the ellipsis.
+        let mut bytes = [0; 9];
+        let mut len = unit.len().min(3);
+
+        while !unit.is_char_boundary(len) {
+            len += 1;
+        }
+
+        bytes[..len].copy_from_slice(&unit.as_bytes()[..len]);
+
+        if len < unit.len() {
+            bytes[len..len + 3].copy_from_slice(b"...");
+            len += 3;
+        }
+
+        Self {
+            bytes,
+            len: len as u8,
+        }
+    }
+
+    fn unit(&self) -> &str {
+        str::from_utf8(&self.bytes[..usize::from(self.len)])
+            .expect("Unit prefix must contain valid UTF-8")
+    }
+}
+
+impl fmt::Debug for UnitParseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("UnitParseError").field(&self.unit()).finish()
+    }
+}
 
 impl fmt::Display for UnitParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Unknown byte unit {:?}", self.0)
+        write!(f, "Unknown byte unit {:?}", self.unit())
     }
 }
 
@@ -356,7 +406,11 @@ impl core::error::Error for UnitParseError {}
 
 #[cfg(test)]
 mod tests {
-    use alloc::{string::ToString as _, vec::Vec};
+    use alloc::{
+        format,
+        string::{String, ToString as _},
+        vec::Vec,
+    };
 
     use bigdecimal::{BigDecimal, ToPrimitive as _};
     use quickcheck_macros::quickcheck;
@@ -417,22 +471,38 @@ mod tests {
         ($input:expr, $message:literal) => {
             let input = $input;
             assert_eq!(
-                input.parse::<ByteSize>(),
-                Err(String::from($message)),
+                input.parse::<ByteSize>().unwrap_err().to_string(),
+                $message,
                 "Unexpected parse result for {input:?}"
             );
         };
     }
 
     #[test]
-    fn truncating_error_strings() {
-        assert_eq!("", to_string_truncate(""));
-        assert_eq!("b", to_string_truncate("b"));
-        assert_eq!("ob", to_string_truncate("ob"));
-        assert_eq!("foo", to_string_truncate("foo"));
+    fn unit_error_messages_are_bounded() {
+        for (input, prefix) in [
+            ("", ""),
+            ("ob", "ob"),
+            ("foo", "foo"),
+            ("foob", "foo..."),
+            ("foobar", "foo..."),
+            ("🦀", "🦀"),
+            ("ab🦀cd", "ab🦀..."),
+        ] {
+            let err = input.parse::<Unit>().unwrap_err();
+            assert_eq!(err.to_string(), format!("Unknown byte unit {prefix:?}"));
+        }
+    }
 
-        assert_eq!("foo...", to_string_truncate("foob"));
-        assert_eq!("foo...", to_string_truncate("foobar"));
+    #[test]
+    fn byte_size_error_sources() {
+        use core::error::Error as _;
+
+        let number = "1.2.3 MB".parse::<ByteSize>().unwrap_err();
+        assert!(number.source().is_none());
+
+        let unit = "42 widgets".parse::<ByteSize>().unwrap_err();
+        assert!(unit.source().unwrap().is::<UnitParseError>());
     }
 
     #[test]
@@ -612,20 +682,14 @@ mod tests {
 
     #[test]
     fn when_err() {
-        assert_parse_err!("", r#"Failed to parse byte size "": expected a number"#);
-        assert_parse_err!(
-            "a124GB",
-            r#"Failed to parse byte size "a124GB": expected a number"#
-        );
-        assert_parse_err!(".", r#"Failed to parse byte size ".": expected a number"#);
+        for input in ["", "a124GB", "."] {
+            assert_parse_err!(input, "Failed to parse byte size: expected a number");
+        }
         assert_parse_err!(
             "1.3.4 KB",
-            r#"Failed to parse byte size "1.3.4 KB": multiple decimal points"#
+            "Failed to parse byte size: multiple decimal points"
         );
-        assert_parse_err!(
-            "12 XB",
-            r#"Failed to parse byte size "12 XB": unknown unit "XB""#
-        );
+        assert_parse_err!("12 XB", r#"Failed to parse byte size: unknown unit "XB""#);
 
         assert_parse_err!("1.3 42.0 B");
         assert_parse_err!("1.3 ... B");

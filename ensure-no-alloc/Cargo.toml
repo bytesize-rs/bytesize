@@ -1,0 +1,17 @@
+[package]
+name = "ensure-no-alloc"
+version = "0.1.0"
+publish = false
+edition = "2024"
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+
+[features]
+serde = ["bytesize/serde"]
+
+[dependencies]
+bytesize = { path = "../crates/bytesize", default-features = false }

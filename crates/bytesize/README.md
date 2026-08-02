@@ -24,6 +24,14 @@ Features:
 - `FromStr` impl for `ByteSize`, allowing for parsing string size representations like "1.5KiB" and "521TiB".
 - Serde support for binary and human-readable deserializers like JSON.
 
+### Feature flags
+
+- `std` (default): Enables standard library optimizations for formatting.
+- `arbitrary`: Implements `arbitrary::Arbitrary` for `ByteSize`.
+- `serde`: Implements serialization and deserialization for `ByteSize`.
+
+With `default-features = false`, you can parse and format byte sizes without `std` or a global allocator. The `serde` feature also works in this configuration.
+
 ### Examples
 
 Construction using SI or IEC helpers.

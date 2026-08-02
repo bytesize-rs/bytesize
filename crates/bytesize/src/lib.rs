@@ -9,6 +9,15 @@
 //!   and "521TiB".
 //! - Serde support for binary and human-readable deserializers like JSON.
 //!
+//! # Feature flags
+//!
+//! - `std` (default): Enables standard library optimizations for formatting.
+//! - `arbitrary`: Implements `arbitrary::Arbitrary` for `ByteSize`.
+//! - `serde`: Implements serialization and deserialization for `ByteSize`.
+//!
+//! With `default-features = false`, you can parse and format byte sizes without
+//! `std` or a global allocator. The `serde` feature also works in this configuration.
+//!
 //! # Examples
 //!
 //! Construction using SI or IEC helpers.
@@ -45,6 +54,7 @@
 
 #![cfg_attr(not(feature = "std"), no_std)]
 
+#[cfg(test)]
 extern crate alloc;
 
 use core::{fmt, iter, ops};
@@ -58,7 +68,7 @@ mod serde;
 
 pub use self::display::Display;
 use self::display::Format;
-pub use self::parse::{Unit, UnitParseError};
+pub use self::parse::{ByteSizeParseError, Unit, UnitParseError};
 
 /// Number of bytes in 1 kilobyte.
 pub const KB: u64 = 1_000;
@@ -857,6 +867,11 @@ mod alloc_tests {
     }
 
     #[quickcheck]
+    fn byte_count_round_trip(size: ByteSize) -> bool {
+        size.as_u64().to_string().parse::<ByteSize>().unwrap() == size
+    }
+
+    #[quickcheck]
     fn string_round_trip(bytes: u64) -> bool {
         // Default formatting rounds to one decimal place, so only the text must round-trip.
         let text = ByteSize::b(bytes).to_string();
@@ -917,5 +932,8 @@ mod alloc_tests {
         assert_eq!("|     2 GiB|", format!("|{size:>10.0}|"));
         // Width narrower than the value leaves it intact instead of truncating.
         assert_eq!("1.86328 GiB", format!("{size:3.5}"));
+
+        let size = ByteSize::mib(1) - ByteSize::b(1);
+        assert_eq!("|··1.0 MiB|", format!("|{size:·>9.1}|"));
     }
 }
