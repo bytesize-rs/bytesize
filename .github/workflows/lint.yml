@@ -28,7 +28,7 @@ jobs:
           components: clippy
 
       - name: Install just, cargo-hack
-        uses: taiki-e/install-action@v2.88.0
+        uses: taiki-e/install-action@v2.90.11
         with:
           tool: just,cargo-hack
 
@@ -47,7 +47,7 @@ jobs:
           components: rustfmt
 
       - name: Install just, taplo, fd
-        uses: taiki-e/install-action@v2.88.0
+        uses: taiki-e/install-action@v2.90.11
         with:
           tool: just,taplo,fd-find
 
