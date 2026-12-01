@@ -44,7 +44,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
 
       - name: Install Rust (${{ matrix.toolchain.name }})
-        uses: actions-rust-lang/setup-rust-toolchain@v2.0.0
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
         with:
           toolchain: ${{ matrix.toolchain.version }}
           target: thumbv6m-none-eabi
