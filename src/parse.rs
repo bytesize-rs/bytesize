@@ -14,7 +14,17 @@ impl str::FromStr for ByteSize {
         match number.parse::<f64>() {
             Ok(v) => {
                 let suffix = skip_while(&value[number.len()..], char::is_whitespace);
-                match suffix.parse::<Unit>() {
+                // An empty suffix means no unit was given (e.g. "500.0"). Treat it as
+                // plain bytes, matching how bare integers like "500" are parsed by the
+                // `u64` fast path above. Without this, a bare decimal would fall through
+                // to `"".parse::<Unit>()` and fail with a confusing error about parsing
+                // an empty unit.
+                let unit = if suffix.is_empty() {
+                    Ok(Unit::Byte)
+                } else {
+                    suffix.parse::<Unit>()
+                };
+                match unit {
                     // Use exact integer arithmetic when the number has no
                     // fractional part. `f64` only has a 53-bit mantissa, so byte
                     // counts at or above 2^53 would otherwise be rounded (e.g.
@@ -344,6 +354,33 @@ mod tests {
         // `f64`-based parsing path.
         assert_eq!(parse("9007199254740993B"), 9_007_199_254_740_993);
         assert_eq!(parse("9007199254740993"), parse("9007199254740993B"));
+    }
+
+    #[test]
+    fn bare_decimal_without_unit_is_bytes() {
+        // shortcut for writing test cases
+        fn parse(s: &str) -> u64 {
+            s.parse::<ByteSize>().unwrap().0
+        }
+
+        // A bare decimal with no unit should parse as bytes, consistent with how a
+        // bare integer like "500" and an explicit "500.0 B" are parsed. Previously
+        // these failed with a confusing "couldn't parse \"\" into a known SI unit".
+        assert_eq!(parse("500.0"), 500);
+        assert_eq!(parse("500.0"), parse("500"));
+        assert_eq!(parse("500.0"), parse("500.0 B"));
+        assert_eq!(parse("1.5"), 1); // truncates like "1.5 B"
+        assert_eq!(parse("1.5"), parse("1.5 B"));
+        assert_eq!(parse("0.0"), 0);
+        assert_eq!(parse("500."), 500);
+
+        // A bare integer that overflows `u64` saturates, matching the existing
+        // behaviour of the same value with an explicit "B" suffix.
+        assert_eq!(parse("99999999999999999999"), u64::MAX);
+        assert_eq!(
+            parse("99999999999999999999"),
+            parse("99999999999999999999B")
+        );
     }
 
     #[test]
