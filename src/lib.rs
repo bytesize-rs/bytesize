@@ -8,6 +8,8 @@
 //! - `FromStr` impl for `ByteSize`, allowing for parsing string size representations like "1.5KiB"
 //!   and "521TiB".
 //! - Serde support for binary and human-readable deserializers like JSON.
+//! - Enable `schemars-1` to derive `schemars::JsonSchema` on types with `ByteSize` fields.
+//!   The input schema accepts byte counts and strings. The output schema describes Serde's strings.
 //!
 //! # Examples
 //!
@@ -54,6 +56,8 @@ use core::{fmt, iter, ops};
 mod arbitrary;
 mod display;
 mod parse;
+#[cfg(feature = "schemars-1")]
+mod schemars;
 #[cfg(feature = "serde")]
 mod serde;
 
