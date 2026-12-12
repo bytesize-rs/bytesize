@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add no-alloc support, including parsing and formatting.
+- **Breaking:** `ByteSize::from_str()` now returns `ByteSizeParseError` instead of `String` on failure.
 - Make `ByteSize` unit accessors, `ByteSize::display()`, and all `Display` style selectors `const`.
 - Add `Unit::bytes()` and `Unit::symbol()`. Implement `Copy`, `Eq`, and `Hash` for `Unit`.
 - Add `ByteSize::from_unit_checked()` to convert a unit count to bytes and return `None` on overflow.
