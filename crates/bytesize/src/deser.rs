@@ -1,9 +1,8 @@
 //! Serialization helpers for [`ByteSize`] fields with the `deser-0_10` feature.
 //!
-//! Deser 0.10 does not distinguish between human-readable and binary formats.
-//! By default, [`ByteSize`] uses its display string in all formats. This can
-//! round the byte count. For example, 1500 bytes becomes `"1.5 KiB"`, which
-//! parses as 1536 bytes.
+//! Deser 0.10 does not distinguish between human-readable and binary formats. By default,
+//! [`ByteSize`] uses its display string in all formats. This can round the byte count. For example,
+//! 1500 bytes becomes `"1.5 KiB"`, which parses as 1536 bytes.
 
 use alloc::borrow::Cow;
 
@@ -17,18 +16,6 @@ use crate::ByteSize;
 impl Serialize for ByteSize {
     fn serialize<'a>(value: &'a Self, state: &mut State) -> Result<Emit<'a>, Error> {
         DisplayFromStr::serialize(value, state)
-    }
-}
-
-/// Serializes the exact byte count as a string such as `"1500 B"`.
-///
-/// Use `#[deser(serialize_as = bytesize::deser::ExactBytes)]` on a [`ByteSize`]
-/// field. The usual [`ByteSize`] deserializer reads this string without rounding.
-pub struct ExactBytes;
-
-impl Serialize<ByteSize> for ExactBytes {
-    fn serialize<'a>(value: &'a ByteSize, _state: &mut State) -> Result<Emit<'a>, Error> {
-        Ok(alloc::format!("{} B", value.as_u64()).into())
     }
 }
 
@@ -55,6 +42,51 @@ impl<'de> Deserialize<'de> for ByteSize {
 
     fn expecting() -> Cow<'static, str> {
         "a non-negative integer or a byte size string".into()
+    }
+}
+
+/// Serializes the exact byte count as a string such as `"1500 B"`.
+///
+/// Apply `#[deser(serialize_as = ExactBytes)]` to a [`ByteSize`] field to preserve its value when
+/// you serialize and deserialize it.
+///
+/// # Example
+///
+/// Enable `deser-0_10` on `bytesize` and `derive` on `deser` 0.10. This example also uses
+/// `deser-json` 0.10.
+///
+/// ```ignore
+/// use bytesize::{ByteSize, deser::ExactBytes};
+/// use deser::{Deserialize, Serialize};
+///
+/// #[derive(Serialize, Deserialize)]
+/// struct Config {
+///     #[deser(serialize_as = ExactBytes)]
+///     limit: ByteSize,
+/// }
+///
+/// fn main() {
+///     let limit = ByteSize::b(1500);
+///
+///     // The default display string rounds the byte count.
+///     let rounded = deser_json::to_string(&limit).unwrap();
+///     assert_eq!(rounded, r#""1.5 KiB""#);
+///     let parsed = deser_json::from_str::<ByteSize>(&rounded).unwrap();
+///     assert_eq!(parsed, ByteSize::b(1536));
+///
+///     // ExactBytes preserves the original count with the usual deserializer.
+///     let json = deser_json::to_string(&Config { limit }).unwrap();
+///     assert_eq!(json, r#"{"limit":"1500 B"}"#);
+///
+///     let config = deser_json::from_str::<Config>(&json).unwrap();
+///     assert_eq!(config.limit, limit);
+/// }
+/// ```
+pub struct ExactBytes;
+
+impl Serialize<ByteSize> for ExactBytes {
+    fn serialize<'a>(value: &'a ByteSize, _state: &mut State) -> Result<Emit<'a>, Error> {
+        Ok(alloc::format!("{} B", value.as_u64()).into())
     }
 }
 
