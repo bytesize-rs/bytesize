@@ -23,7 +23,7 @@ jobs:
           components: llvm-tools-preview
 
       - name: Install just & cargo-llvm-cov
-        uses: taiki-e/install-action@v2.90.17
+        uses: taiki-e/install-action@v2.90.19
         with:
           tool: just,cargo-llvm-cov
 
