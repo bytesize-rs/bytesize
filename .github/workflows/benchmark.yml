@@ -81,7 +81,7 @@ jobs:
         run: tar --zstd -xf benchmarks.tar.zst
 
       - name: Run benchmarks
-        uses: CodSpeedHQ/action@v5.8.0
+        uses: CodSpeedHQ/action@v5.8.1
         env:
           DIVAN_SAMPLE_COUNT: "8192"
         with:
