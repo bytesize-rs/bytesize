@@ -254,78 +254,89 @@ impl ByteSize {
 
     /// Returns byte count as kilobytes.
     #[inline(always)]
-    pub fn as_kb(&self) -> f64 {
+    pub const fn as_kb(&self) -> f64 {
         self.0 as f64 / KB as f64
     }
 
     /// Returns byte count as kibibytes.
     #[inline(always)]
-    pub fn as_kib(&self) -> f64 {
+    pub const fn as_kib(&self) -> f64 {
         self.0 as f64 / KIB as f64
     }
 
     /// Returns byte count as megabytes.
     #[inline(always)]
-    pub fn as_mb(&self) -> f64 {
+    pub const fn as_mb(&self) -> f64 {
         self.0 as f64 / MB as f64
     }
 
     /// Returns byte count as mebibytes.
     #[inline(always)]
-    pub fn as_mib(&self) -> f64 {
+    pub const fn as_mib(&self) -> f64 {
         self.0 as f64 / MIB as f64
     }
 
     /// Returns byte count as gigabytes.
     #[inline(always)]
-    pub fn as_gb(&self) -> f64 {
+    pub const fn as_gb(&self) -> f64 {
         self.0 as f64 / GB as f64
     }
 
     /// Returns byte count as gibibytes.
     #[inline(always)]
-    pub fn as_gib(&self) -> f64 {
+    pub const fn as_gib(&self) -> f64 {
         self.0 as f64 / GIB as f64
     }
 
     /// Returns byte count as terabytes.
     #[inline(always)]
-    pub fn as_tb(&self) -> f64 {
+    pub const fn as_tb(&self) -> f64 {
         self.0 as f64 / TB as f64
     }
 
     /// Returns byte count as tebibytes.
     #[inline(always)]
-    pub fn as_tib(&self) -> f64 {
+    pub const fn as_tib(&self) -> f64 {
         self.0 as f64 / TIB as f64
     }
 
     /// Returns byte count as petabytes.
     #[inline(always)]
-    pub fn as_pb(&self) -> f64 {
+    pub const fn as_pb(&self) -> f64 {
         self.0 as f64 / PB as f64
     }
 
     /// Returns byte count as pebibytes.
     #[inline(always)]
-    pub fn as_pib(&self) -> f64 {
+    pub const fn as_pib(&self) -> f64 {
         self.0 as f64 / PIB as f64
     }
 
     /// Returns byte count as exabytes.
     #[inline(always)]
-    pub fn as_eb(&self) -> f64 {
+    pub const fn as_eb(&self) -> f64 {
         self.0 as f64 / EB as f64
     }
 
     /// Returns byte count as exbibytes.
     #[inline(always)]
-    pub fn as_eib(&self) -> f64 {
+    pub const fn as_eib(&self) -> f64 {
         self.0 as f64 / EIB as f64
     }
 
     /// Returns a formatting display wrapper.
-    pub fn display(&self) -> Display {
+    ///
+    /// ```
+    /// use bytesize::{ByteSize, Display};
+    ///
+    /// const LIMIT: ByteSize = ByteSize::mib(512);
+    /// const LIMIT_GIB: f64 = LIMIT.as_gib();
+    /// const LABEL: Display = LIMIT.display().si();
+    ///
+    /// assert_eq!(LIMIT_GIB, 0.5);
+    /// assert_eq!(LABEL.to_string(), "536.9 MB");
+    /// ```
+    pub const fn display(&self) -> Display {
         Display {
             byte_size: *self,
             format: Format::Iec,
@@ -588,6 +599,26 @@ mod core_tests {
         assert!(ByteSize::mb(1) < ByteSize::kib(1024));
         assert!(ByteSize::b(0) < ByteSize::tib(1));
         assert!(ByteSize::pib(1) < ByteSize::eb(1));
+    }
+
+    #[test]
+    fn const_unit_conversions() {
+        const VALUES: [f64; 12] = [
+            ByteSize::kb(1).as_kb(),
+            ByteSize::kib(1).as_kib(),
+            ByteSize::mb(1).as_mb(),
+            ByteSize::mib(1).as_mib(),
+            ByteSize::gb(1).as_gb(),
+            ByteSize::gib(1).as_gib(),
+            ByteSize::tb(1).as_tb(),
+            ByteSize::tib(1).as_tib(),
+            ByteSize::pb(1).as_pb(),
+            ByteSize::pib(1).as_pib(),
+            ByteSize::eb(1).as_eb(),
+            ByteSize::eib(1).as_eib(),
+        ];
+
+        assert_eq!(VALUES, [1.0; 12]);
     }
 
     #[test]
