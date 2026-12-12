@@ -11,7 +11,7 @@ keywords = ["byte", "byte-size", "utility", "human-readable", "format"]
 categories = ["development-tools", "filesystem", "no-std"]
 repository = "https://github.com/bytesize-rs/bytesize"
 license = "Apache-2.0"
-edition = "2021"
+edition = "2024"
 rust-version = "1.85"
 
 [package.metadata.cargo_check_external_types]
@@ -50,7 +50,7 @@ name = "parse"
 harness = false
 
 [lints.rust]
-rust-2018-idioms = { level = "deny" }
-future-incompatible = { level = "deny" }
-nonstandard-style = { level = "deny" }
-missing-docs = { level = "warn" }
+rust_2018_idioms = { level = "deny", priority = -1 }
+future_incompatible = { level = "deny", priority = -1 }
+nonstandard_style = { level = "deny", priority = -1 }
+missing_docs = { level = "warn" }

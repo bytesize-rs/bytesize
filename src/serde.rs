@@ -1,6 +1,6 @@
 use core::fmt;
 
-use serde_core::{de, Deserialize, Deserializer, Serialize, Serializer};
+use serde_core::{Deserialize, Deserializer, Serialize, Serializer, de};
 
 use crate::ByteSize;
 
