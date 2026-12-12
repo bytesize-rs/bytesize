@@ -1,0 +1,12 @@
+{
+  "printWidth": 80,
+  "overrides": [
+    {
+      "files": ["**/*.md"],
+      "options": {
+        "proseWrap": "never",
+        "printWidth": 320
+      }
+    }
+  ]
+}

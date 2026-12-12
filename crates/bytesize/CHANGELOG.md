@@ -2,13 +2,16 @@
 
 ## Unreleased
 
-## 3.0.0
+## 2.8.0
 
-- Add `Unit::bytes()` and `Unit::symbol()`. Implement `Copy`, `Eq`, and `Hash` for `Unit`.
+- Make `ByteSize` unit accessors, `ByteSize::display()`, and all `Display` style selectors `const`.
+- Add the `schemars-1` feature to implement `schemars::JsonSchema` for `ByteSize`.
+- Add `Unit::bytes()` and `Unit::symbol()`. Implement `Copy`, `Eq`, and `Hash` for `Unit`. If a closure now borrows a `Unit` and fails to compile, use `move` to capture it by value.
 - Add `ByteSize::from_unit_checked()` to convert a unit count to bytes and return `None` on overflow.
 - Add `ByteSize::as_unit()` to express a byte count in the selected unit.
 - Allow only spaces and horizontal tabs as whitespace between a number and its unit.
 - Add `ByteSize::ZERO`, `ByteSize::MAX`, and `ByteSize::is_zero()`.
+- Add checked and saturating arithmetic methods to `ByteSize`.
 - Parse bare decimal byte counts with no unit (e.g., `"500.0"`) as bytes, consistent with bare integers like `"500"`.
 - Implement `core::error::Error` for `UnitParseError` even when `std` is disabled.
 - Fix floating-point rounding errors when parsing fractional byte counts (e.g., `"2.01 KB"` now gives 2010 bytes instead of 2009).

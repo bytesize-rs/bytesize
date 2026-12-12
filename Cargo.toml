@@ -1,55 +1,15 @@
-[package]
-name = "bytesize"
-description = "Semantic wrapper for byte count representations"
-version = "3.0.0"
-authors = [
-  "Hyunsik Choi <hyunsik.choi@gmail.com>",
-  "MrCroxx <mrcroxx@outlook.com>",
-  "Rob Ede <robjtede@icloud.com>",
-]
-keywords = ["byte", "byte-size", "utility", "human-readable", "format"]
-categories = ["development-tools", "filesystem", "no-std"]
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+exclude = ["ensure-no-std"]
+
+[workspace.package]
 repository = "https://github.com/bytesize-rs/bytesize"
 license = "Apache-2.0"
 edition = "2024"
 rust-version = "1.85"
 
-[package.metadata.cargo_check_external_types]
-allowed_external_types = ["arbitrary::*", "serde_core::*"]
-
-[package.metadata.docs.rs]
-all-features = true
-
-[features]
-default = ["std"]
-std = []
-arbitrary = ["dep:arbitrary"]
-serde = ["dep:serde_core"]
-
-[dependencies]
-arbitrary = { version = "1", optional = true }
-serde_core = { version = "1", optional = true }
-
-[dev-dependencies]
-bigdecimal = "0.4"
-ciborium = "0.2"
-divan = { package = "codspeed-divan-compat", version = "4" }
-indicatif = { version = "0.18", default-features = false }
-quickcheck = "1"
-quickcheck_macros = "1"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-toml = "1.1"
-
-[[bench]]
-name = "display"
-harness = false
-
-[[bench]]
-name = "parse"
-harness = false
-
-[lints.rust]
+[workspace.lints.rust]
 rust_2018_idioms = { level = "deny", priority = -1 }
 future_incompatible = { level = "deny", priority = -1 }
 nonstandard_style = { level = "deny", priority = -1 }

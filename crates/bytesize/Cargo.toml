@@ -1,0 +1,59 @@
+[package]
+name = "bytesize"
+description = "Semantic wrapper for byte count representations"
+version = "2.8.0"
+authors = [
+  "Hyunsik Choi <hyunsik.choi@gmail.com>",
+  "MrCroxx <mrcroxx@outlook.com>",
+  "Rob Ede <robjtede@icloud.com>",
+]
+keywords = ["byte", "byte-size", "utility", "human-readable", "format"]
+categories = ["development-tools", "filesystem", "no-std"]
+repository.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[package.metadata.cargo_check_external_types]
+allowed_external_types = ["arbitrary::*", "schemars::*", "serde_core::*"]
+
+[package.metadata.cargo-semver-checks.lints]
+# Remove after 2.8.0. Adding Copy to Unit can change how closures capture it.
+copy_impl_added = { required-update = "minor" }
+
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+default = ["std"]
+std = []
+arbitrary = ["dep:arbitrary"]
+schemars-1 = ["dep:schemars"]
+serde = ["dep:serde_core"]
+
+[dependencies]
+arbitrary = { version = "1", optional = true }
+schemars = { version = "1", optional = true, default-features = false }
+serde_core = { version = "1", optional = true }
+
+[dev-dependencies]
+bigdecimal = "0.4.1"
+ciborium = "0.2.1"
+divan = { package = "codspeed-divan-compat", version = "4" }
+indicatif = { version = "0.18", default-features = false }
+quickcheck = "1"
+quickcheck_macros = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1.1"
+
+[[bench]]
+name = "display"
+harness = false
+
+[[bench]]
+name = "parse"
+harness = false
+
+[lints]
+workspace = true
