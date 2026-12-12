@@ -95,10 +95,10 @@ impl ByteSize {
     /// use bytesize::{ByteSize, Unit};
     ///
     /// let unit = "MiB".parse::<Unit>().unwrap();
-    /// assert_eq!(ByteSize::checked_from_unit(4, unit), Some(ByteSize::mib(4)));
-    /// assert_eq!(ByteSize::checked_from_unit(16, Unit::ExbiByte), None);
+    /// assert_eq!(ByteSize::from_unit_checked(4, unit), Some(ByteSize::mib(4)));
+    /// assert_eq!(ByteSize::from_unit_checked(16, Unit::ExbiByte), None);
     /// ```
-    pub const fn checked_from_unit(count: u64, unit: Unit) -> Option<Self> {
+    pub const fn from_unit_checked(count: u64, unit: Unit) -> Option<Self> {
         match count.checked_mul(unit.factor()) {
             Some(bytes) => Some(Self(bytes)),
             None => None,
@@ -677,23 +677,23 @@ mod tests {
 
     #[test]
     fn dynamic_unit_conversions() {
-        const MAX: Option<ByteSize> = ByteSize::checked_from_unit(u64::MAX, Unit::Byte);
+        const MAX: Option<ByteSize> = ByteSize::from_unit_checked(u64::MAX, Unit::Byte);
         const KIB: f64 = ByteSize::b(1536).as_unit(Unit::KibiByte);
 
         assert_eq!(MAX, Some(ByteSize::b(u64::MAX)));
         assert_eq!(KIB, 1.5);
         assert_eq!(
-            ByteSize::checked_from_unit(0, Unit::ExaByte),
+            ByteSize::from_unit_checked(0, Unit::ExaByte),
             Some(ByteSize::b(0))
         );
         assert_eq!(
-            ByteSize::checked_from_unit(15, Unit::ExbiByte),
+            ByteSize::from_unit_checked(15, Unit::ExbiByte),
             Some(ByteSize::eib(15))
         );
-        assert_eq!(ByteSize::checked_from_unit(16, Unit::ExbiByte), None);
+        assert_eq!(ByteSize::from_unit_checked(16, Unit::ExbiByte), None);
 
         let mib = "MiB".parse::<Unit>().unwrap();
-        assert_eq!(ByteSize::checked_from_unit(4, mib), Some(ByteSize::mib(4)));
+        assert_eq!(ByteSize::from_unit_checked(4, mib), Some(ByteSize::mib(4)));
         assert_eq!(
             ByteSize::mib(4).as_unit(Unit::MegaByte),
             ByteSize::mib(4).as_mb()
