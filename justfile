@@ -9,6 +9,12 @@ msrv := ```
 ```
 msrv_rustup := "+" + msrv
 
+# deser 0.10 requires Rust 1.88.
+msrv_features := ```
+    cargo metadata --format-version=1 --no-deps \
+    | jq -r '[.packages[] | .name as $pkg | .features | keys[] | "\($pkg)/\(.)"] - ["bytesize/deser-0_10"] | join(",")'
+```
+
 # Check project.
 [group("lint")]
 check: check-ci clippy
@@ -41,11 +47,11 @@ clippy:
 
 # Test workspace.
 [group("test")]
-test:
+test features="--all-features":
     cargo {{ toolchain }} nextest run --workspace --no-default-features
-    cargo {{ toolchain }} nextest run --workspace --all-features
-    cargo {{ toolchain }} test --doc --workspace --all-features
-    RUSTDOCFLAGS="-D warnings" cargo {{ toolchain }} doc --workspace --no-deps --all-features
+    cargo {{ toolchain }} nextest run --workspace {{ features }}
+    cargo {{ toolchain }} test --doc --workspace {{ features }}
+    RUSTDOCFLAGS="-D warnings" cargo {{ toolchain }} doc --workspace --no-deps {{ features }}
 
 # Downgrade dev-dependencies necessary to run MSRV checks/tests.
 [private]
@@ -57,7 +63,7 @@ downgrade-for-msrv:
 [group("test")]
 test-msrv:
     @just toolchain={{ msrv_rustup }} downgrade-for-msrv
-    @just toolchain={{ msrv_rustup }} test
+    @just toolchain={{ msrv_rustup }} test --features={{ msrv_features }}
 
 # Test workspace and generate Codecov coverage file
 [group("test")]

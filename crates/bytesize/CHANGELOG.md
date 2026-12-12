@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add the `deser-0_10` feature to serialize and deserialize `ByteSize` with `deser` (requires Rust 1.88).
+
 ## 2.8.0
 
 - Restrict whitespace other than spaces and horizontal tabs between a number and its unit.
