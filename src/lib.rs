@@ -610,6 +610,8 @@ mod core_tests {
 mod alloc_tests {
     use alloc::{format, string::String};
 
+    use quickcheck_macros::quickcheck;
+
     use super::*;
 
     impl quickcheck::Arbitrary for ByteSize {
@@ -618,26 +620,28 @@ mod alloc_tests {
         }
     }
 
-    quickcheck::quickcheck! {
-        fn parsing_never_panics(size: String) -> bool {
-            let _ = size.parse::<ByteSize>();
-            true
-        }
+    #[quickcheck]
+    fn parsing_never_panics(size: String) -> bool {
+        let _ = size.parse::<ByteSize>();
+        true
+    }
 
-        fn to_string_never_blank(size: ByteSize) -> bool {
-            !size.to_string().is_empty()
-        }
+    #[quickcheck]
+    fn to_string_never_blank(size: ByteSize) -> bool {
+        !size.to_string().is_empty()
+    }
 
-        fn to_string_never_large(size: ByteSize) -> bool {
-            size.to_string().len() < 11
-        }
+    #[quickcheck]
+    fn to_string_never_large(size: ByteSize) -> bool {
+        size.to_string().len() < 11
+    }
 
-        fn string_round_trip(bytes: u64) -> bool {
-            // Default formatting rounds to one decimal place, so only the text must round-trip.
-            let text = ByteSize::b(bytes).to_string();
+    #[quickcheck]
+    fn string_round_trip(bytes: u64) -> bool {
+        // Default formatting rounds to one decimal place, so only the text must round-trip.
+        let text = ByteSize::b(bytes).to_string();
 
-            text.parse::<ByteSize>().unwrap().to_string() == text
-        }
+        text.parse::<ByteSize>().unwrap().to_string() == text
     }
 
     #[test]

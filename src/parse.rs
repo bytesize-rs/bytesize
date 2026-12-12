@@ -323,6 +323,7 @@ mod tests {
     use alloc::{string::ToString as _, vec::Vec};
 
     use bigdecimal::{BigDecimal, ToPrimitive as _};
+    use quickcheck_macros::quickcheck;
 
     use super::*;
 
@@ -432,51 +433,51 @@ mod tests {
         assert_parse_ok!("20000000000000000000.5 B", u64::MAX);
     }
 
-    quickcheck::quickcheck! {
-        fn decimal_sizes_match_bigdecimal(whole: u32, digits: Vec<u8>, unit: u8) -> bool {
-            const UNITS: [(&str, u64); 13] = [
-                ("B", 1),
-                ("KB", crate::KB),
-                ("MB", crate::MB),
-                ("GB", crate::GB),
-                ("TB", crate::TB),
-                ("PB", crate::PB),
-                ("EB", crate::EB),
-                ("KiB", crate::KIB),
-                ("MiB", crate::MIB),
-                ("GiB", crate::GIB),
-                ("TiB", crate::TIB),
-                ("PiB", crate::PIB),
-                ("EiB", crate::EIB),
-            ];
-            let (suffix, factor) = UNITS[usize::from(unit) % UNITS.len()];
+    #[quickcheck]
+    fn decimal_sizes_match_bigdecimal(whole: u32, digits: Vec<u8>, unit: u8) -> bool {
+        const UNITS: [(&str, u64); 13] = [
+            ("B", 1),
+            ("KB", crate::KB),
+            ("MB", crate::MB),
+            ("GB", crate::GB),
+            ("TB", crate::TB),
+            ("PB", crate::PB),
+            ("EB", crate::EB),
+            ("KiB", crate::KIB),
+            ("MiB", crate::MIB),
+            ("GiB", crate::GIB),
+            ("TiB", crate::TIB),
+            ("PiB", crate::PIB),
+            ("EiB", crate::EIB),
+        ];
+        let (suffix, factor) = UNITS[usize::from(unit) % UNITS.len()];
 
-            // Generate long fractions, including leading zeros, without a fixed precision limit.
-            let fraction = digits
-                .into_iter()
-                .map(|digit| char::from(b'0' + digit % 10))
-                .collect::<String>();
-            let number = format!("{whole}.{fraction}");
+        // Generate long fractions, including leading zeros, without a fixed precision limit.
+        let fraction = digits
+            .into_iter()
+            .map(|digit| char::from(b'0' + digit % 10))
+            .collect::<String>();
+        let number = format!("{whole}.{fraction}");
 
-            // Truncate only after scaling. All inputs are nonnegative, so overflow saturates.
-            let bytes = number.parse::<BigDecimal>().unwrap() * factor;
-            let expected = bytes.with_scale(0).to_u64().unwrap_or(u64::MAX);
+        // Truncate only after scaling. All inputs are nonnegative, so overflow saturates.
+        let bytes = number.parse::<BigDecimal>().unwrap() * factor;
+        let expected = bytes.with_scale(0).to_u64().unwrap_or(u64::MAX);
 
-            format!("{number} {suffix}").parse::<ByteSize>() == Ok(ByteSize(expected))
-        }
+        format!("{number} {suffix}").parse::<ByteSize>() == Ok(ByteSize(expected))
+    }
 
-        fn decimal_sizes_match_integer_scaling(bytes: u64) -> bool {
-            let decimal = format!("{}.{:018}", bytes / crate::EB, bytes % crate::EB);
-            let exabytes_round_trip =
-                format!("{decimal} EB").parse::<ByteSize>() == Ok(ByteSize(bytes));
+    #[quickcheck]
+    fn decimal_sizes_match_integer_scaling(bytes: u64) -> bool {
+        let decimal = format!("{}.{:018}", bytes / crate::EB, bytes % crate::EB);
+        let exabytes_round_trip =
+            format!("{decimal} EB").parse::<ByteSize>() == Ok(ByteSize(bytes));
 
-            // Interpret the same decimal as exbibytes. The product fits in u128.
-            let binary = u128::from(bytes) * u128::from(crate::EIB) / u128::from(crate::EB);
-            let exbibytes_match_scaled_bytes = format!("{decimal} EiB").parse::<ByteSize>()
-                == Ok(ByteSize(u64::try_from(binary).unwrap_or(u64::MAX)));
+        // Interpret the same decimal as exbibytes. The product fits in u128.
+        let binary = u128::from(bytes) * u128::from(crate::EIB) / u128::from(crate::EB);
+        let exbibytes_match_scaled_bytes = format!("{decimal} EiB").parse::<ByteSize>()
+            == Ok(ByteSize(u64::try_from(binary).unwrap_or(u64::MAX)));
 
-            exabytes_round_trip && exbibytes_match_scaled_bytes
-        }
+        exabytes_round_trip && exbibytes_match_scaled_bytes
     }
 
     #[test]
