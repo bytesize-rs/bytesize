@@ -31,7 +31,9 @@ fn panic(_info: &core::panic::PanicInfo) -> ! {
 // SAFETY: This binary provides the only definition of the entry point.
 #[unsafe(no_mangle)]
 pub extern "C" fn _start() -> ! {
-    loop {}
+    loop {
+        core::hint::spin_loop();
+    }
 }
 
 mod compat_test;
