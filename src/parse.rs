@@ -327,6 +327,37 @@ mod tests {
 
     use super::*;
 
+    macro_rules! assert_parse_ok {
+        ($input:expr, $bytes:expr) => {
+            let input = $input;
+            let bytes = $bytes;
+
+            assert_eq!(
+                input.parse::<ByteSize>(),
+                Ok(ByteSize(bytes)),
+                "{input:?} should parse as {bytes} bytes"
+            );
+        };
+    }
+
+    macro_rules! assert_parse_err {
+        ($input:expr) => {
+            let input = $input;
+            assert!(
+                input.parse::<ByteSize>().is_err(),
+                "parsing {input:?} should fail"
+            );
+        };
+        ($input:expr, $message:literal) => {
+            let input = $input;
+            assert_eq!(
+                input.parse::<ByteSize>(),
+                Err(String::from($message)),
+                "parsing {input:?} should fail with the expected error"
+            );
+        };
+    }
+
     #[test]
     fn truncating_error_strings() {
         assert_eq!("", to_string_truncate(""));
@@ -340,87 +371,66 @@ mod tests {
 
     #[test]
     fn when_ok() {
-        // shortcut for writing test cases
-        fn parse(s: &str) -> u64 {
-            s.parse::<ByteSize>().unwrap().0
-        }
-
-        assert_eq!("0".parse::<ByteSize>().unwrap().0, 0);
-        assert_eq!(parse("0"), 0);
-        assert_eq!(parse("500"), 500);
-        assert_eq!(parse("1K"), Unit::KiloByte * 1);
-        assert_eq!(parse("1Ki"), Unit::KibiByte * 1);
-        assert_eq!(parse("1.5Ki"), (1.5 * Unit::KibiByte) as u64);
-        assert_eq!(parse("1KiB"), 1 * Unit::KibiByte);
-        assert_eq!(parse("1.5KiB"), (1.5 * Unit::KibiByte) as u64);
-        assert_eq!(parse("3 MB"), Unit::MegaByte * 3);
-        assert_eq!(parse("4 MiB"), Unit::MebiByte * 4);
-        assert_eq!(parse("6 GB"), 6 * Unit::GigaByte);
-        assert_eq!(parse("4 GiB"), 4 * Unit::GibiByte);
-        assert_eq!(parse("88TB"), 88 * Unit::TeraByte);
-        assert_eq!(parse("521TiB"), 521 * Unit::TebiByte);
-        assert_eq!(parse("8 PB"), 8 * Unit::PetaByte);
-        assert_eq!(parse("8P"), 8 * Unit::PetaByte);
-        assert_eq!(parse("12 PiB"), 12 * Unit::PebiByte);
+        assert_parse_ok!("0", 0);
+        assert_parse_ok!("500", 500);
+        assert_parse_ok!("1K", Unit::KiloByte * 1);
+        assert_parse_ok!("1Ki", Unit::KibiByte * 1);
+        assert_parse_ok!("1.5Ki", (1.5 * Unit::KibiByte) as u64);
+        assert_parse_ok!("1KiB", 1 * Unit::KibiByte);
+        assert_parse_ok!("1.5KiB", (1.5 * Unit::KibiByte) as u64);
+        assert_parse_ok!("3 MB", Unit::MegaByte * 3);
+        assert_parse_ok!("4 MiB", Unit::MebiByte * 4);
+        assert_parse_ok!("6 GB", 6 * Unit::GigaByte);
+        assert_parse_ok!("4 GiB", 4 * Unit::GibiByte);
+        assert_parse_ok!("88TB", 88 * Unit::TeraByte);
+        assert_parse_ok!("521TiB", 521 * Unit::TebiByte);
+        assert_parse_ok!("8 PB", 8 * Unit::PetaByte);
+        assert_parse_ok!("8P", 8 * Unit::PetaByte);
+        assert_parse_ok!("12 PiB", 12 * Unit::PebiByte);
     }
 
     #[test]
     fn large_integer_byte_counts_are_exact() {
-        // shortcut for writing test cases
-        fn parse(s: &str) -> u64 {
-            s.parse::<ByteSize>().unwrap().0
-        }
-
         // An `f64` cannot represent 2^53 + 1 exactly. Preserve the whole bytes
         // with or without a unit, even when the input includes a fractional byte.
-        assert_eq!(parse("9007199254740993B"), 9_007_199_254_740_993);
-        assert_eq!(parse("9007199254740993"), parse("9007199254740993B"));
-        assert_eq!(parse("9007199254740993.5B"), 9_007_199_254_740_993);
-        assert_eq!(parse("9007199254740993.5"), parse("9007199254740993.5B"));
+        assert_parse_ok!("9007199254740993B", 9_007_199_254_740_993);
+        assert_parse_ok!("9007199254740993", 9_007_199_254_740_993);
+        assert_parse_ok!("9007199254740993.5B", 9_007_199_254_740_993);
+        assert_parse_ok!("9007199254740993.5", 9_007_199_254_740_993);
     }
 
     #[test]
     fn decimal_fractions_are_exact() {
-        // shortcut for writing test cases
-        fn parse(s: &str) -> u64 {
-            s.parse::<ByteSize>().unwrap().0
-        }
-
         // Floating-point multiplication followed by truncation lost one byte in each case.
-        assert_eq!(parse("1.001 KB"), 1_001);
-        assert_eq!(parse("2.01 KB"), 2_010);
-        assert_eq!(parse("4.02KB"), 4_020);
-        assert_eq!(parse("2.03 MB"), 2_030_000);
-        assert_eq!(parse("2.05 GB"), 2_050_000_000);
-        assert_eq!(parse("2.01 TB"), 2_010_000_000_000);
+        assert_parse_ok!("1.001 KB", 1_001);
+        assert_parse_ok!("2.01 KB", 2_010);
+        assert_parse_ok!("4.02KB", 4_020);
+        assert_parse_ok!("2.03 MB", 2_030_000);
+        assert_parse_ok!("2.05 GB", 2_050_000_000);
+        assert_parse_ok!("2.01 TB", 2_010_000_000_000);
 
         // The decimal point can appear at either end of the number.
-        assert_eq!(parse(".5 KB"), 500);
-        assert_eq!(parse("1. KB"), 1_000);
+        assert_parse_ok!(".5 KB", 500);
+        assert_parse_ok!("1. KB", 1_000);
 
         // Floating-point rounding added 103 bytes to this value.
-        assert_eq!(parse("1.1 EiB"), 1_268_213_655_067_531_673);
+        assert_parse_ok!("1.1 EiB", 1_268_213_655_067_531_673);
 
         // Long fractions include values below one byte and just below 16 EiB.
-        assert_eq!(parse("1.000000000000000001 EB"), crate::EB + 1);
-        assert_eq!(parse(".999999999999999999999999 EiB"), crate::EIB - 1);
-        assert_eq!(parse("0.1234567890123456789012345 KiB"), 126);
-        assert_eq!(parse("0.000000000000000000001 EiB"), 0);
-        assert_eq!(parse("15.999999999999999999 EiB"), u64::MAX - 1);
+        assert_parse_ok!("1.000000000000000001 EB", crate::EB + 1);
+        assert_parse_ok!(".999999999999999999999999 EiB", crate::EIB - 1);
+        assert_parse_ok!("0.1234567890123456789012345 KiB", 126);
+        assert_parse_ok!("0.000000000000000000001 EiB", 0);
+        assert_parse_ok!("15.999999999999999999 EiB", u64::MAX - 1);
     }
 
     #[test]
     fn saturates_on_overflow() {
-        // shortcut for writing test cases
-        fn parse(s: &str) -> u64 {
-            s.parse::<ByteSize>().unwrap().0
-        }
-
-        assert_eq!(parse("18446744073709551.616 KB"), u64::MAX);
-        assert_eq!(parse("16 EiB"), u64::MAX);
-        assert_eq!(parse("16.5 EiB"), u64::MAX);
-        assert_eq!(parse("20000000000000000000 B"), u64::MAX);
-        assert_eq!(parse("20000000000000000000.5 B"), u64::MAX);
+        assert_parse_ok!("18446744073709551.616 KB", u64::MAX);
+        assert_parse_ok!("16 EiB", u64::MAX);
+        assert_parse_ok!("16.5 EiB", u64::MAX);
+        assert_parse_ok!("20000000000000000000 B", u64::MAX);
+        assert_parse_ok!("20000000000000000000.5 B", u64::MAX);
     }
 
     #[quickcheck]
@@ -472,84 +482,49 @@ mod tests {
 
     #[test]
     fn bare_decimal_without_unit_is_bytes() {
-        // shortcut for writing test cases
-        fn parse(s: &str) -> u64 {
-            s.parse::<ByteSize>().unwrap().0
-        }
-
         // A bare decimal with no unit should parse as bytes, consistent with how a
         // bare integer like "500" and an explicit "500.0 B" are parsed. Previously
         // these failed with a confusing "couldn't parse \"\" into a known SI unit".
-        assert_eq!(parse("500.0"), 500);
-        assert_eq!(parse("500.0"), parse("500"));
-        assert_eq!(parse("500.0"), parse("500.0 B"));
-        assert_eq!(parse("1.5"), 1); // truncates like "1.5 B"
-        assert_eq!(parse("1.5"), parse("1.5 B"));
-        assert_eq!(parse("0.0"), 0);
-        assert_eq!(parse("500."), 500);
+        assert_parse_ok!("500.0", 500);
+        assert_parse_ok!("500", 500);
+        assert_parse_ok!("500.0 B", 500);
+        assert_parse_ok!("1.5", 1);
+        assert_parse_ok!("1.5 B", 1);
+        assert_parse_ok!("0.0", 0);
+        assert_parse_ok!("500.", 500);
 
         // A bare integer that overflows `u64` saturates, matching the existing
         // behaviour of the same value with an explicit "B" suffix.
-        assert_eq!(parse("99999999999999999999"), u64::MAX);
-        assert_eq!(
-            parse("99999999999999999999"),
-            parse("99999999999999999999B")
-        );
+        assert_parse_ok!("99999999999999999999", u64::MAX);
+        assert_parse_ok!("99999999999999999999B", u64::MAX);
     }
 
     #[test]
     fn surrounding_spaces_and_tabs_are_ignored() {
-        // shortcut for writing test cases
-        fn parse(s: &str) -> u64 {
-            s.parse::<ByteSize>().unwrap().0
-        }
-
         // Sizes are commonly copied out of a config file or a terminal with a stray
         // space or tab on either side of the value.
-        assert_eq!(parse(" 12 MB"), 12 * Unit::MegaByte);
-        assert_eq!(parse("12 MB "), 12 * Unit::MegaByte);
-        assert_eq!(parse("\t12 MB\t"), 12 * Unit::MegaByte);
-        assert_eq!(parse("\t 1.5 KiB  \t"), (1.5 * Unit::KibiByte) as u64);
-        assert_eq!(parse("  521TiB  "), 521 * Unit::TebiByte);
-        assert_eq!(parse(" 500 "), 500);
-        assert_eq!(parse(" 500.0\t"), 500);
+        assert_parse_ok!(" 12 MB", 12 * Unit::MegaByte);
+        assert_parse_ok!("12 MB ", 12 * Unit::MegaByte);
+        assert_parse_ok!("\t12 MB\t", 12 * Unit::MegaByte);
+        assert_parse_ok!("\t 1.5 KiB  \t", (1.5 * Unit::KibiByte) as u64);
+        assert_parse_ok!("  521TiB  ", 521 * Unit::TebiByte);
+        assert_parse_ok!(" 500 ", 500);
+        assert_parse_ok!(" 500.0\t", 500);
 
         // Only spaces and tabs: a newline or any other Unicode whitespace is an
         // error, as is whitespace that separates digits or an empty value.
-        assert!("12 MB\n".parse::<ByteSize>().is_err());
-        assert!("\n12 MB".parse::<ByteSize>().is_err());
-        assert!("12 MB\r\n".parse::<ByteSize>().is_err());
-        assert!("12 MB\u{a0}".parse::<ByteSize>().is_err());
-        assert!("500\n".parse::<ByteSize>().is_err());
-        assert!("500.0\u{a0}".parse::<ByteSize>().is_err());
-        assert!(" 1 000 B ".parse::<ByteSize>().is_err());
-        assert!("   ".parse::<ByteSize>().is_err());
+        assert_parse_err!("12 MB\n");
+        assert_parse_err!("\n12 MB");
+        assert_parse_err!("12 MB\r\n");
+        assert_parse_err!("12 MB\u{a0}");
+        assert_parse_err!("500\n");
+        assert_parse_err!("500.0\u{a0}");
+        assert_parse_err!(" 1 000 B ");
+        assert_parse_err!("   ");
     }
 
     #[test]
     fn only_spaces_and_horizontal_tabs_can_separate_number_and_unit() {
-        macro_rules! assert_parse_ok {
-            ($input:literal, $bytes:literal) => {
-                let input = $input;
-                assert_eq!(
-                    input.parse::<ByteSize>(),
-                    Ok(ByteSize($bytes)),
-                    "{input:?} should parse as {} bytes",
-                    $bytes
-                );
-            };
-        }
-
-        macro_rules! assert_parse_err {
-            ($input:literal) => {
-                let input = $input;
-                assert!(
-                    input.parse::<ByteSize>().is_err(),
-                    "parsing {input:?} should fail"
-                );
-            };
-        }
-
         assert_parse_ok!("12KB", 12_000);
         assert_parse_ok!("12 KB", 12_000);
         assert_parse_ok!("12\tKB", 12_000);
@@ -564,46 +539,36 @@ mod tests {
 
     #[test]
     fn when_err() {
-        // shortcut for writing test cases
-        fn parse(s: &str) -> Result<ByteSize, String> {
-            s.parse::<ByteSize>()
-        }
-
-        assert_eq!(
-            parse("").unwrap_err(),
+        assert_parse_err!(
+            "",
             r#"couldn't parse "" into a ByteSize, cannot parse float from empty string"#
         );
-        assert_eq!(
-            parse("a124GB").unwrap_err(),
+        assert_parse_err!(
+            "a124GB",
             r#"couldn't parse "a124GB" into a ByteSize, cannot parse float from empty string"#
         );
-        assert_eq!(
-            parse(".").unwrap_err(),
+        assert_parse_err!(
+            ".",
             r#"couldn't parse "." into a ByteSize, invalid float literal"#
         );
-        assert_eq!(
-            parse("1.3.4 KB").unwrap_err(),
+        assert_parse_err!(
+            "1.3.4 KB",
             r#"couldn't parse "1.3.4 KB" into a ByteSize, invalid float literal"#
         );
 
-        assert!(parse("1.3 42.0 B").is_err());
-        assert!(parse("1.3 ... B").is_err());
+        assert_parse_err!("1.3 42.0 B");
+        assert_parse_err!("1.3 ... B");
         // The original implementation did not account for the possibility that users may
         // use whitespace to visually separate digits, thus treat it as an error
-        assert!(parse("1 000 B").is_err());
+        assert_parse_err!("1 000 B");
     }
 
     #[test]
     fn to_and_from_str() {
-        // shortcut for writing test cases
-        fn parse(s: &str) -> u64 {
-            s.parse::<ByteSize>().unwrap().0
-        }
+        let gigabytes = "128GB".parse::<ByteSize>().unwrap();
+        assert_parse_ok!(gigabytes.0.to_string(), 128 * Unit::GigaByte);
 
-        assert_eq!(parse(&parse("128GB").to_string()), 128 * Unit::GigaByte);
-        assert_eq!(
-            parse(&ByteSize(parse("128.000 GiB")).to_string()),
-            128 * Unit::GibiByte,
-        );
+        let gibibytes = "128.000 GiB".parse::<ByteSize>().unwrap();
+        assert_parse_ok!(gibibytes.to_string(), 128 * Unit::GibiByte);
     }
 }
