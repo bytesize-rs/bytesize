@@ -58,7 +58,7 @@ mod parse;
 #[cfg(feature = "schemars-1")]
 mod schemars;
 #[cfg(feature = "serde")]
-mod serde;
+pub mod serde;
 
 pub use self::display::Display;
 use self::display::Format;

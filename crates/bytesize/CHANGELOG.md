@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `serde::serialize_as_bytes` to serialize exact byte counts without rounding.
+
 ## 2.8.0
 
 - Restrict whitespace other than spaces and horizontal tabs between a number and its unit.
