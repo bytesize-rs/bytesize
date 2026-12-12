@@ -97,7 +97,7 @@ impl Display {
     /// E.g., `11.8 MiB`.
     #[must_use]
     #[doc(alias = "binary")]
-    pub fn iec(mut self) -> Self {
+    pub const fn iec(mut self) -> Self {
         self.format = Format::Iec;
         self
     }
@@ -109,7 +109,7 @@ impl Display {
     /// Designed to produce output compatible with `sort -h`.
     #[must_use]
     #[doc(alias = "binary")]
-    pub fn iec_short(mut self) -> Self {
+    pub const fn iec_short(mut self) -> Self {
         self.format = Format::IecShort;
         self
     }
@@ -119,7 +119,7 @@ impl Display {
     /// E.g., `12.3 MB`.
     #[must_use]
     #[doc(alias = "decimal")]
-    pub fn si(mut self) -> Self {
+    pub const fn si(mut self) -> Self {
         self.format = Format::Si;
         self
     }
@@ -129,7 +129,7 @@ impl Display {
     /// E.g., `12.3M`.
     #[must_use]
     #[doc(alias = "decimal")]
-    pub fn si_short(mut self) -> Self {
+    pub const fn si_short(mut self) -> Self {
         self.format = Format::SiShort;
         self
     }
@@ -138,7 +138,7 @@ impl Display {
     ///
     /// E.g., `12.3 Mib`.
     #[must_use]
-    pub fn iec_bits(mut self) -> Self {
+    pub const fn iec_bits(mut self) -> Self {
         self.format = Format::IecBits;
         self
     }
@@ -147,7 +147,7 @@ impl Display {
     ///
     /// E.g., `12.3 Mb`.
     #[must_use]
-    pub fn si_bits(mut self) -> Self {
+    pub const fn si_bits(mut self) -> Self {
         self.format = Format::SiBits;
         self
     }
@@ -338,6 +338,24 @@ mod tests {
     use quickcheck_macros::quickcheck;
 
     use super::*;
+
+    #[test]
+    fn const_display_styles() {
+        const SIZE: ByteSize = ByteSize::b(1536);
+        const STYLES: [Display; 6] = [
+            SIZE.display().iec(),
+            SIZE.display().iec_short(),
+            SIZE.display().si(),
+            SIZE.display().si_short(),
+            SIZE.display().iec_bits(),
+            SIZE.display().si_bits(),
+        ];
+
+        assert_eq!(
+            STYLES.map(|style| style.to_string()),
+            ["1.5 KiB", "1.5K", "1.5 kB", "1.5k", "12.0 Kib", "12.3 kb"]
+        );
+    }
 
     #[cfg(feature = "std")]
     #[quickcheck]
