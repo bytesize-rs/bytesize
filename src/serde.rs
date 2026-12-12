@@ -1,8 +1,44 @@
+//! Helpers for serializing [`ByteSize`] fields with Serde.
+//!
+//! Available with the `serde` feature.
+
 use core::fmt;
 
 use serde_core::{de, Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::ByteSize;
+
+/// Serializes the exact byte count without rounding.
+///
+/// Human-readable formats use a string such as `"1500 B"`. Binary formats use the
+/// same `u64` as the default serializer. Both work with the usual [`ByteSize`]
+/// deserializer.
+///
+/// ```
+/// use bytesize::ByteSize;
+/// use serde::{Deserialize, Serialize};
+///
+/// #[derive(Serialize, Deserialize)]
+/// struct Config {
+///     #[serde(serialize_with = "bytesize::serde::serialize_as_bytes")]
+///     limit: ByteSize,
+/// }
+///
+/// let config = Config { limit: ByteSize::b(1500) };
+/// let json = serde_json::to_string(&config).unwrap();
+/// assert_eq!(json, r#"{"limit":"1500 B"}"#);
+/// assert_eq!(serde_json::from_str::<Config>(&json).unwrap().limit, config.limit);
+/// ```
+pub fn serialize_as_bytes<S: Serializer>(
+    size: &ByteSize,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    if serializer.is_human_readable() {
+        serializer.collect_str(&format_args!("{} B", size.as_u64()))
+    } else {
+        size.serialize(serializer)
+    }
+}
 
 impl<'de> Deserialize<'de> for ByteSize {
     fn deserialize<D>(de: D) -> Result<Self, D::Error>
@@ -71,6 +107,43 @@ mod tests {
     use super::*;
 
     use serde::{Deserialize, Serialize};
+
+    #[derive(Serialize, Deserialize)]
+    struct Exact(#[serde(serialize_with = "crate::serde::serialize_as_bytes")] ByteSize);
+
+    #[test]
+    fn exact_json_byte_counts() {
+        for bytes in [0, 1025, 1500, 1_048_575, u64::MAX] {
+            let size = ByteSize::b(bytes);
+            let json = serde_json::to_string(&Exact(size)).unwrap();
+
+            assert_eq!(json, alloc::format!("\"{bytes} B\""));
+            assert_eq!(serde_json::from_str::<ByteSize>(&json).unwrap(), size);
+        }
+
+        let rounded = serde_json::to_string(&ByteSize::b(1500)).unwrap();
+        assert_eq!(rounded, "\"1.5 KiB\"");
+        assert_eq!(
+            serde_json::from_str::<Exact>(&rounded).unwrap().0,
+            ByteSize::b(1536)
+        );
+    }
+
+    #[test]
+    fn exact_binary_byte_counts() {
+        let size = ByteSize::b(u64::MAX);
+        let mut expected = alloc::vec::Vec::new();
+        let mut actual = alloc::vec::Vec::new();
+
+        ciborium::into_writer(&size, &mut expected).unwrap();
+        ciborium::into_writer(&Exact(size), &mut actual).unwrap();
+
+        assert_eq!(actual, expected);
+        assert_eq!(
+            ciborium::from_reader::<ByteSize, _>(&actual[..]).unwrap(),
+            size
+        );
+    }
 
     #[test]
     fn test_serde() {
