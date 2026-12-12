@@ -11,33 +11,27 @@ msrv_rustup := "+" + msrv
 
 # Check project.
 [group("lint")]
-check: && clippy
-    just --fmt --check
-    # fd --hidden -e=toml --exec-batch taplo format --check
-    # fd --hidden -e=toml --exec-batch taplo lint
-    # fd --hidden --type=file -e=md -e=yml --exec-batch prettier --check
-    cargo +nightly fmt -- --check
+check: check-ci clippy
 
 # Check formatting in CI.
 [group("lint")]
 check-ci:
     just --fmt --check
-    fd --hidden -e=toml --exec-batch taplo format --check
+    oxfmt --check
     cargo +nightly fmt -- --check
 
 # Format project.
 [group("lint")]
 fmt:
     just --fmt
-    -fd --hidden -e=toml --exec-batch taplo format
-    -fd --hidden --type=file -e=md -e=yml --exec-batch prettier --write
+    oxfmt --write
     cargo +nightly fmt
 
 # Update READMEs from crate root documentation.
 [group("lint")]
 update-readme:
-    cargo rdme --force
-    npx -y prettier --write README.md
+    cargo rdme --workspace-project bytesize --force
+    oxfmt --write crates/bytesize/README.md
 
 # Lint workspace with Clippy.
 [group("lint")]
