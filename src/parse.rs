@@ -531,14 +531,22 @@ mod tests {
         macro_rules! assert_parse_ok {
             ($input:literal, $bytes:literal) => {
                 let input = $input;
-                assert_eq!(input.parse::<ByteSize>(), Ok(ByteSize($bytes)), "{input:?}");
+                assert_eq!(
+                    input.parse::<ByteSize>(),
+                    Ok(ByteSize($bytes)),
+                    "{input:?} should parse as {} bytes",
+                    $bytes
+                );
             };
         }
 
         macro_rules! assert_parse_err {
             ($input:literal) => {
                 let input = $input;
-                assert!(input.parse::<ByteSize>().is_err(), "{input:?}");
+                assert!(
+                    input.parse::<ByteSize>().is_err(),
+                    "parsing {input:?} should fail"
+                );
             };
         }
 
