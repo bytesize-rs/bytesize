@@ -22,6 +22,7 @@ Features:
 - `ByteSize` type which presents size units convertible to different size units.
 - Arithmetic operations for `ByteSize`.
 - `FromStr` impl for `ByteSize`, allowing for parsing string size representations like "1.5KiB" and "521TiB".
+- Enable `deser-0_10` (Rust 1.88 or later) to read byte counts or size strings with `deser` and write display strings. Use `bytesize::deser::ExactBytes` for exact byte counts.
 - Serde support for binary and human-readable deserializers like JSON.
 - Enable `schemars-1` to derive `schemars::JsonSchema` on types with `ByteSize` fields. The input schema accepts byte counts and strings. The output schema describes Serde's strings.
 
