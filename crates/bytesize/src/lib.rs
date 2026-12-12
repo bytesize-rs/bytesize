@@ -104,12 +104,6 @@ const UNITS_IEC: &str = "KMGTPE";
 /// See <https://en.wikipedia.org/wiki/Kilobyte>.
 const UNITS_SI: &str = "kMGTPE";
 
-/// `ln(1024) ~= 6.931`
-const LN_KIB: f64 = 6.931_471_805_599_453;
-
-/// `ln(1000) ~= 6.908`
-const LN_KB: f64 = 6.907_755_278_982_137;
-
 /// Converts a quantity of kilobytes to bytes.
 pub fn kb(size: impl Into<u64>) -> u64 {
     size.into() * KB
