@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 3.0.0
+
 - Add `Unit::bytes()` and `Unit::symbol()`. Implement `Copy`, `Eq`, and `Hash` for `Unit`.
 - Add `ByteSize::from_unit_checked()` to convert a unit count to bytes and return `None` on overflow.
 - Add `ByteSize::as_unit()` to express a byte count in the selected unit.
