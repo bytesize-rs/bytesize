@@ -5,6 +5,7 @@
 - Allow only spaces and horizontal tabs as whitespace between a number and its unit.
 - Parse bare decimal byte counts with no unit (e.g., `"500.0"`) as bytes, consistent with bare integers like `"500"`.
 - Fix floating-point rounding errors when parsing fractional byte counts (e.g., `"2.01 KB"` now gives 2010 bytes instead of 2009).
+- Add the `deser-0_10` feature to serialize and deserialize `ByteSize` with `deser` (requires Rust 1.88).
 
 ## 2.7.1
 

@@ -22,6 +22,8 @@ Features:
 - `ByteSize` type which presents size units convertible to different size units.
 - Arithmetic operations for `ByteSize`.
 - `FromStr` impl for `ByteSize`, allowing for parsing string size representations like "1.5KiB" and "521TiB".
+- Enable `deser-0_10` (Rust 1.88 or later) to read byte counts or size strings with `deser`
+  and write the exact byte count as a `u64`.
 - Serde support for binary and human-readable deserializers like JSON.
 
 ### Examples
