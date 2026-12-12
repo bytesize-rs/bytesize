@@ -72,7 +72,7 @@ mod parse;
 #[cfg(feature = "schemars-1")]
 mod schemars;
 #[cfg(feature = "serde")]
-mod serde;
+pub mod serde;
 
 #[cfg(feature = "macros")]
 pub use bytesize_macros::bytesize;

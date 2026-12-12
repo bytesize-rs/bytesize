@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add the optional `macros` feature to parse byte size literals at compile time with `bytesize!`.
+- Add `serde::serialize_as_bytes` to serialize exact byte counts without rounding.
 
 ## 2.8.0
 
