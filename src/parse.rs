@@ -51,7 +51,7 @@ impl str::FromStr for ByteSize {
 ///
 /// Truncates fractional bytes and saturates at `u64::MAX` on overflow.
 ///
-/// An `f64` cannot represent every integer above 2⁵³ or most decimal fractions exactly.
+/// An `f64` cannot represent every integer above `2^53` or most decimal fractions exactly.
 /// Floating-point rounding can make the byte count too low or too high. For example,
 /// the old parser returned one byte too few for `2.01 KB` and 103 bytes too many for `1.1 EiB`.
 ///
