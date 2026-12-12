@@ -7,11 +7,10 @@ impl str::FromStr for ByteSize {
     type Err = String;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
-        // Spaces and tabs around the value are ignored: sizes are commonly copied
-        // out of a config file or a terminal, with a stray space on either side.
-        // Newlines and other Unicode whitespace are still an error, and so is
-        // whitespace *inside* the value (see `when_err`).
-        let value = value.trim_matches(|c| c == ' ' || c == '\t');
+        // Ignore spaces and horizontal tabs around the value and before the unit.
+        const WHITESPACE: [char; 2] = [' ', '\t'];
+
+        let value = value.trim_matches(WHITESPACE);
 
         if let Ok(v) = value.parse::<u64>() {
             return Ok(Self(v));
@@ -33,11 +32,11 @@ impl str::FromStr for ByteSize {
             ));
         }
 
-        // Check before skipping whitespace so trailing newlines remain invalid.
         let unit = if number.len() == value.len() {
             Unit::Byte
         } else {
-            let suffix = skip_while(&value[number.len()..], char::is_whitespace);
+            let suffix = value[number.len()..].trim_start_matches(WHITESPACE);
+
             suffix.parse::<Unit>().map_err(|error| {
                 format!("couldn't parse {suffix:?} into a known SI unit, {error}")
             })?
@@ -86,18 +85,6 @@ where
         .map(|ch| ch.len_utf8())
         .sum();
     &s[..offset]
-}
-
-fn skip_while<P>(s: &str, mut predicate: P) -> &str
-where
-    P: FnMut(char) -> bool,
-{
-    let offset: usize = s
-        .chars()
-        .skip_while(|ch| predicate(*ch))
-        .map(|ch| ch.len_utf8())
-        .sum();
-    &s[(s.len() - offset)..]
 }
 
 /// Scale unit.
@@ -537,6 +524,17 @@ mod tests {
         assert!("500.0\u{a0}".parse::<ByteSize>().is_err());
         assert!(" 1 000 B ".parse::<ByteSize>().is_err());
         assert!("   ".parse::<ByteSize>().is_err());
+    }
+
+    #[test]
+    fn only_spaces_and_horizontal_tabs_can_separate_number_and_unit() {
+        for input in ["12KB", "12 KB", "12\tKB", "12 \t KB"] {
+            assert_eq!(input.parse::<ByteSize>(), Ok(ByteSize(12_000)), "{input:?}");
+        }
+
+        for input in ["12\nKB", "12\rKB", "12\u{b}KB", "12\u{c}KB", "12\u{a0}KB"] {
+            assert!(input.parse::<ByteSize>().is_err(), "{input:?}");
+        }
     }
 
     #[test]
