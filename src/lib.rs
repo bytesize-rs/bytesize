@@ -632,14 +632,25 @@ mod alloc_tests {
             size.to_string().len() < 11
         }
 
-        fn string_round_trip(size: ByteSize) -> bool {
-            // currently fails on many inputs above the pebibyte level
-            if size > ByteSize::pib(1) {
-                return true;
-            }
+        fn string_round_trip(bytes: u64) -> bool {
+            // Default formatting rounds to one decimal place, so only the text must round-trip.
+            let text = ByteSize::b(bytes).to_string();
 
-            size.to_string().parse::<ByteSize>().unwrap() == size
+            text.parse::<ByteSize>().unwrap().to_string() == text
         }
+    }
+
+    #[test]
+    fn string_round_trip_precision() {
+        let size = ByteSize::b(1025);
+
+        let rounded = size.to_string();
+        assert_eq!(rounded, "1.0 KiB");
+        assert_eq!(rounded.parse::<ByteSize>(), Ok(ByteSize::kib(1)));
+
+        let exact = format!("{size:.10}");
+        assert_eq!(exact, "1.0009765625 KiB");
+        assert_eq!(exact.parse::<ByteSize>(), Ok(size));
     }
 
     #[track_caller]
