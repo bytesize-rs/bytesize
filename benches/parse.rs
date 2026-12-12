@@ -2,7 +2,7 @@
 
 use std::hint::black_box;
 
-use bytesize::ByteSize;
+use bytesize::{ByteSize, ByteSizeParseError};
 
 #[divan::bench(args = ["4096", "42 MB", "42 MiB", "1.5 GiB"], sample_size = 2048)]
 fn parse_bytesize(input: &str) -> ByteSize {
@@ -10,7 +10,7 @@ fn parse_bytesize(input: &str) -> ByteSize {
 }
 
 #[divan::bench(sample_size = 128)]
-fn parse_unknown_unit() -> String {
+fn parse_unknown_unit() -> ByteSizeParseError {
     black_box("42 widgets").parse::<ByteSize>().unwrap_err()
 }
 

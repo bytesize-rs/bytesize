@@ -79,6 +79,11 @@ test-coverage-lcov:
 build-no-std:
     cargo build --target=thumbv6m-none-eabi --manifest-path=./ensure-no-std/Cargo.toml
 
+# Build crate for a no-alloc target.
+build-no-alloc:
+    cargo build --target=thumbv6m-none-eabi --manifest-path=./ensure-no-alloc/Cargo.toml
+    cargo build --target=thumbv6m-none-eabi --manifest-path=./ensure-no-alloc/Cargo.toml --features serde
+
 # Document crates in workspace.
 [group("docs")]
 doc *args:

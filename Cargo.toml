@@ -22,13 +22,13 @@ all-features = true
 
 [features]
 default = ["std"]
-std = []
+std = ["serde_core?/std"]
 arbitrary = ["dep:arbitrary"]
 serde = ["dep:serde_core"]
 
 [dependencies]
 arbitrary = { version = "1", optional = true }
-serde_core = { version = "1", optional = true }
+serde_core = { version = "1", optional = true, default-features = false }
 
 [dev-dependencies]
 ciborium = "0.2"

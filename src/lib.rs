@@ -9,6 +9,15 @@
 //!   and "521TiB".
 //! - Serde support for binary and human-readable deserializers like JSON.
 //!
+//! # Feature flags
+//!
+//! - `std` (default): Enables standard library optimizations for formatting.
+//! - `arbitrary`: Implements `arbitrary::Arbitrary` for `ByteSize`.
+//! - `serde`: Implements serialization and deserialization for `ByteSize`.
+//!
+//! With `default-features = false`, you can parse and format byte sizes without
+//! `std` or a global allocator. The `serde` feature also works in this configuration.
+//!
 //! # Examples
 //!
 //! Construction using SI or IEC helpers.
@@ -45,9 +54,9 @@
 
 #![cfg_attr(not(feature = "std"), no_std)]
 
+#[cfg(test)]
 extern crate alloc;
 
-use alloc::string::ToString as _;
 use core::{fmt, iter, ops};
 
 #[cfg(feature = "arbitrary")]
@@ -59,7 +68,7 @@ mod serde;
 
 pub use self::display::Display;
 use self::display::Format;
-pub use self::parse::{Unit, UnitParseError};
+pub use self::parse::{ByteSizeParseError, Unit, UnitParseError};
 
 /// Number of bytes in 1 kilobyte.
 pub const KB: u64 = 1_000;
@@ -337,45 +346,51 @@ impl fmt::Display for ByteSize {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let display = self.display();
 
-        if f.width().is_none() {
-            // allocation-free fast path for when no formatting options are specified
-            fmt::Display::fmt(&display, f)
-        } else {
-            // `display.to_string()` renders at the default precision, and `f.pad`
-            // reinterprets the formatter's precision as a *maximum* width. Together
-            // they drop the requested precision and truncate the value mid-unit
-            // (e.g. `{:>12.5}` rendered "1.86328 GiB" as "1.9 G"). Render with the
-            // requested precision first, then apply only the width, fill, and align.
-            let content = match f.precision() {
-                Some(precision) => alloc::format!("{display:.precision$}"),
-                None => display.to_string(),
-            };
+        let Some(width) = f.width() else {
+            return fmt::Display::fmt(&display, f);
+        };
 
-            let padding = f
-                .width()
-                .unwrap_or(0)
-                .saturating_sub(content.chars().count());
-            if padding == 0 {
-                return f.write_str(&content);
-            }
-
-            let (left, right) = match f.align() {
-                Some(fmt::Alignment::Right) => (padding, 0),
-                Some(fmt::Alignment::Center) => (padding / 2, padding - padding / 2),
-                Some(fmt::Alignment::Left) | None => (0, padding),
-            };
-
-            let mut buf = [0u8; 4];
-            let fill = f.fill().encode_utf8(&mut buf);
-            for _ in 0..left {
-                f.write_str(fill)?;
-            }
-            f.write_str(&content)?;
-            for _ in 0..right {
-                f.write_str(fill)?;
-            }
-            Ok(())
+        // Measure the rounded value and unit at the requested precision without
+        // storing the formatted text. Precision does not limit the field width.
+        let mut counter = CharCounter::default();
+        match f.precision() {
+            Some(precision) => fmt::write(&mut counter, format_args!("{display:.precision$}"))?,
+            None => fmt::write(&mut counter, format_args!("{display}"))?,
         }
+
+        let padding = width.saturating_sub(counter.count);
+        if padding == 0 {
+            return fmt::Display::fmt(&display, f);
+        }
+
+        let (left, right) = match f.align() {
+            Some(fmt::Alignment::Right) => (padding, 0),
+            Some(fmt::Alignment::Center) => (padding / 2, padding - padding / 2),
+            Some(fmt::Alignment::Left) | None => (0, padding),
+        };
+
+        let mut buf = [0u8; 4];
+        let fill = f.fill().encode_utf8(&mut buf);
+        for _ in 0..left {
+            f.write_str(fill)?;
+        }
+        fmt::Display::fmt(&display, f)?;
+        for _ in 0..right {
+            f.write_str(fill)?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct CharCounter {
+    count: usize,
+}
+
+impl fmt::Write for CharCounter {
+    fn write_str(&mut self, value: &str) -> fmt::Result {
+        self.count = self.count.saturating_add(value.chars().count());
+        Ok(())
     }
 }
 
@@ -608,7 +623,10 @@ mod core_tests {
 
 #[cfg(test)]
 mod alloc_tests {
-    use alloc::{format, string::String};
+    use alloc::{
+        format,
+        string::{String, ToString as _},
+    };
 
     use super::*;
 
@@ -632,13 +650,14 @@ mod alloc_tests {
             size.to_string().len() < 11
         }
 
-        fn string_round_trip(size: ByteSize) -> bool {
-            // currently fails on many inputs above the pebibyte level
-            if size > ByteSize::pib(1) {
-                return true;
-            }
+        fn byte_count_round_trip(size: ByteSize) -> bool {
+            size.as_u64().to_string().parse::<ByteSize>().unwrap() == size
+        }
 
-            size.to_string().parse::<ByteSize>().unwrap() == size
+        fn display_round_trip(size: ByteSize) -> bool {
+            // Display rounds the value, so only the formatted text must round-trip.
+            let rendered = size.to_string();
+            rendered.parse::<ByteSize>().unwrap().to_string() == rendered
         }
     }
 
@@ -682,5 +701,8 @@ mod alloc_tests {
         assert_eq!("|     2 GiB|", format!("|{size:>10.0}|"));
         // Width narrower than the value leaves it intact instead of truncating.
         assert_eq!("1.86328 GiB", format!("{size:3.5}"));
+
+        let size = ByteSize::mib(1) - ByteSize::b(1);
+        assert_eq!("|··1.0 MiB|", format!("|{size:·>9.1}|"));
     }
 }

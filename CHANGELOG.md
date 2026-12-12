@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add no-alloc support, including parsing and formatting.
+- **Breaking:** `ByteSize::from_str()` now returns `ByteSizeParseError` instead of `String` on failure.
+
 ## 2.7.1
 
 - Values which round up during display now show the higher unit, e.g., `1024.0 KiB` is now `1.0 MiB`.

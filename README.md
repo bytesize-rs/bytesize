@@ -18,11 +18,19 @@
 
 Features:
 
-- Pre-defined constants for various size units (e.g., B, Kb, Kib, Mb, Mib, Gb, Gib, ... PB).
+- Pre-defined constants for various size units (e.g., B, KB, KiB, MB, MiB, ... EB, EiB).
 - `ByteSize` type which presents size units convertible to different size units.
 - Arithmetic operations for `ByteSize`.
 - `FromStr` impl for `ByteSize`, allowing for parsing string size representations like "1.5KiB" and "521TiB".
 - Serde support for binary and human-readable deserializers like JSON.
+
+### Feature flags
+
+- `std` (default): Enables standard library optimizations for formatting.
+- `arbitrary`: Implements `arbitrary::Arbitrary` for `ByteSize`.
+- `serde`: Implements serialization and deserialization for `ByteSize`.
+
+With `default-features = false`, you can parse and format byte sizes without `std` or a global allocator. The `serde` feature also works in this configuration.
 
 ### Examples
 
