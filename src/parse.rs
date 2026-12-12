@@ -528,13 +528,30 @@ mod tests {
 
     #[test]
     fn only_spaces_and_horizontal_tabs_can_separate_number_and_unit() {
-        for input in ["12KB", "12 KB", "12\tKB", "12 \t KB"] {
-            assert_eq!(input.parse::<ByteSize>(), Ok(ByteSize(12_000)), "{input:?}");
+        macro_rules! assert_parse_ok {
+            ($input:literal, $bytes:literal) => {
+                let input = $input;
+                assert_eq!(input.parse::<ByteSize>(), Ok(ByteSize($bytes)), "{input:?}");
+            };
         }
 
-        for input in ["12\nKB", "12\rKB", "12\u{b}KB", "12\u{c}KB", "12\u{a0}KB"] {
-            assert!(input.parse::<ByteSize>().is_err(), "{input:?}");
+        macro_rules! assert_parse_err {
+            ($input:literal) => {
+                let input = $input;
+                assert!(input.parse::<ByteSize>().is_err(), "{input:?}");
+            };
         }
+
+        assert_parse_ok!("12KB", 12_000);
+        assert_parse_ok!("12 KB", 12_000);
+        assert_parse_ok!("12\tKB", 12_000);
+        assert_parse_ok!("12 \t KB", 12_000);
+
+        assert_parse_err!("12\nKB");
+        assert_parse_err!("12\rKB");
+        assert_parse_err!("12\u{b}KB");
+        assert_parse_err!("12\u{c}KB");
+        assert_parse_err!("12\u{a0}KB");
     }
 
     #[test]
