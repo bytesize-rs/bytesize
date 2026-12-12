@@ -7,8 +7,16 @@ name = "bytesize"
 version = "2.8.0"
 
 [[package]]
+name = "bytesize-rate"
+version = "0.1.0"
+dependencies = [
+ "bytesize",
+]
+
+[[package]]
 name = "ensure-no-std"
 version = "0.1.0"
 dependencies = [
  "bytesize",
+ "bytesize-rate",
 ]

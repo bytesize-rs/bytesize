@@ -31,7 +31,8 @@ fmt:
 [group("lint")]
 update-readme:
     cargo rdme --workspace-project bytesize --force
-    oxfmt --write crates/bytesize/README.md
+    cargo rdme --workspace-project bytesize-rate --force
+    oxfmt --write crates/bytesize/README.md crates/bytesize-rate/README.md
 
 # Lint workspace with Clippy.
 [group("lint")]
