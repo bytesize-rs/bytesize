@@ -168,6 +168,24 @@ pub fn eib<V: Into<u64>>(size: V) -> u64 {
 pub struct ByteSize(pub u64);
 
 impl ByteSize {
+    /// A size of zero bytes, equal to [`ByteSize::default()`].
+    pub const ZERO: Self = Self(0);
+
+    /// The largest representable size, [`u64::MAX`] bytes.
+    pub const MAX: Self = Self(u64::MAX);
+
+    /// Returns `true` if the size is zero bytes.
+    ///
+    /// ```
+    /// use bytesize::ByteSize;
+    ///
+    /// assert!(ByteSize::ZERO.is_zero());
+    /// assert!(!ByteSize::MAX.is_zero());
+    /// ```
+    pub const fn is_zero(&self) -> bool {
+        self.0 == 0
+    }
+
     /// Constructs a byte size wrapper from a quantity of bytes.
     #[inline(always)]
     pub const fn b(size: u64) -> ByteSize {
@@ -598,6 +616,19 @@ mod core_tests {
         assert_eq!(961.482752, ByteSize::kib(938948).as_mb());
         assert_eq!(4.195428726649908, ByteSize::pb(4837).as_eib());
         assert_eq!(2.613772153284117, ByteSize::b(2873872874893).as_tib());
+    }
+
+    #[test]
+    fn byte_size_bounds() {
+        const EMPTY: bool = ByteSize::ZERO.is_zero();
+
+        assert_eq!(ByteSize::ZERO, ByteSize::default());
+        assert_eq!(ByteSize::ZERO.as_u64(), 0);
+        assert_eq!(ByteSize::MAX.as_u64(), u64::MAX);
+        assert_eq!(EMPTY, ByteSize::default().is_zero());
+        assert!(ByteSize::b(0).is_zero());
+        assert!(!ByteSize::b(1).is_zero());
+        assert!(!ByteSize::MAX.is_zero());
     }
 
     #[test]
