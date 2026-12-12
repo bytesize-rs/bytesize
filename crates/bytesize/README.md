@@ -3,11 +3,11 @@
 <!-- oxfmt-ignore-start -->
 
 [![crates.io](https://img.shields.io/crates/v/bytesize?label=latest)](https://crates.io/crates/bytesize)
-[![Documentation](https://docs.rs/bytesize/badge.svg?version=2.8.0)](https://docs.rs/bytesize/2.8.0)
+[![Documentation](https://docs.rs/bytesize/badge.svg?version=2.9.0)](https://docs.rs/bytesize/2.9.0)
 ![Version](https://img.shields.io/badge/rustc-1.85+-ab6000.svg)
 ![Apache 2.0 licensed](https://img.shields.io/crates/l/bytesize.svg)
 <br />
-[![Dependency Status](https://deps.rs/crate/bytesize/2.8.0/status.svg)](https://deps.rs/crate/bytesize/2.8.0)
+[![Dependency Status](https://deps.rs/crate/bytesize/2.9.0/status.svg)](https://deps.rs/crate/bytesize/2.9.0)
 [![Download](https://img.shields.io/crates/d/bytesize.svg)](https://crates.io/crates/bytesize)
 
 <!-- oxfmt-ignore-end -->

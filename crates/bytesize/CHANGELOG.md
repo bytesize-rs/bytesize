@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-- Add the `deser-0_10` feature for `ByteSize` and the `deser::ExactBytes` adapter for exact byte counts (requires Rust 1.88).
-- Add `serde::serialize_as_bytes` to serialize exact byte counts without rounding.
+## 2.9.0
+
+- Add the `deser-0_10` crate feature to support (de)serializing with `deser` v0.10.
+- Add `serde::serialize_as_bytes()` function to serialize exact byte counts without rounding.
 
 ## 2.8.0
 
@@ -47,7 +49,7 @@
 - Make `Display::si_short()` method `const`.
 - Make `Display::iec_bits()` method `const`.
 - Make `Display::si_bits()` method `const`.
-- Add the `schemars-1` feature to implement `schemars::JsonSchema` for `ByteSize`.
+- Add the `schemars-1` crate feature to implement `schemars::JsonSchema` for `ByteSize`.
 - Implement `core::error::Error` for `UnitParseError` even when `std` is disabled.
 
 ## 2.7.1
