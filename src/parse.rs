@@ -99,7 +99,7 @@ where
 /// "gibibyte".parse::<Unit>().unwrap_err();
 /// ```
 #[non_exhaustive]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Unit {
     /// Single byte.
     Byte,
@@ -144,7 +144,7 @@ pub enum Unit {
 }
 
 impl Unit {
-    fn factor(&self) -> u64 {
+    const fn factor(&self) -> u64 {
         match self {
             Self::Byte => 1,
             // decimal units
@@ -161,6 +161,44 @@ impl Unit {
             Self::TebiByte => crate::TIB,
             Self::PebiByte => crate::PIB,
             Self::ExbiByte => crate::EIB,
+        }
+    }
+
+    /// Returns the number of bytes in one unit.
+    ///
+    /// ```
+    /// use bytesize::Unit;
+    ///
+    /// assert_eq!(Unit::KiloByte.bytes(), 1000);
+    /// assert_eq!(Unit::KibiByte.bytes(), 1024);
+    /// ```
+    pub const fn bytes(self) -> u64 {
+        self.factor()
+    }
+
+    /// Returns the canonical symbol for this unit.
+    ///
+    /// ```
+    /// use bytesize::Unit;
+    ///
+    /// assert_eq!("kb".parse::<Unit>().unwrap().symbol(), "kB");
+    /// assert_eq!("ki".parse::<Unit>().unwrap().symbol(), "KiB");
+    /// ```
+    pub const fn symbol(self) -> &'static str {
+        match self {
+            Self::Byte => "B",
+            Self::KiloByte => "kB",
+            Self::MegaByte => "MB",
+            Self::GigaByte => "GB",
+            Self::TeraByte => "TB",
+            Self::PetaByte => "PB",
+            Self::ExaByte => "EB",
+            Self::KibiByte => "KiB",
+            Self::MebiByte => "MiB",
+            Self::GibiByte => "GiB",
+            Self::TebiByte => "TiB",
+            Self::PebiByte => "PiB",
+            Self::ExbiByte => "EiB",
         }
     }
 }
@@ -325,6 +363,36 @@ mod tests {
     use quickcheck_macros::quickcheck;
 
     use super::*;
+
+    #[test]
+    fn unit_metadata() {
+        fn assert_traits<T: Copy + Eq + core::hash::Hash>() {}
+        assert_traits::<Unit>();
+
+        const KIB: u64 = Unit::KibiByte.bytes();
+        const SYMBOL: &str = Unit::KibiByte.symbol();
+        assert_eq!((KIB, SYMBOL), (1024, "KiB"));
+
+        for (unit, symbol, bytes) in [
+            (Unit::Byte, "B", 1),
+            (Unit::KiloByte, "kB", crate::KB),
+            (Unit::MegaByte, "MB", crate::MB),
+            (Unit::GigaByte, "GB", crate::GB),
+            (Unit::TeraByte, "TB", crate::TB),
+            (Unit::PetaByte, "PB", crate::PB),
+            (Unit::ExaByte, "EB", crate::EB),
+            (Unit::KibiByte, "KiB", crate::KIB),
+            (Unit::MebiByte, "MiB", crate::MIB),
+            (Unit::GibiByte, "GiB", crate::GIB),
+            (Unit::TebiByte, "TiB", crate::TIB),
+            (Unit::PebiByte, "PiB", crate::PIB),
+            (Unit::ExbiByte, "EiB", crate::EIB),
+        ] {
+            assert_eq!(unit.bytes(), bytes, "{symbol}");
+            assert_eq!(unit.symbol(), symbol);
+            assert_eq!(symbol.parse::<Unit>().unwrap(), unit);
+        }
+    }
 
     macro_rules! assert_parse_ok {
         ($input:expr, $bytes:expr) => {
