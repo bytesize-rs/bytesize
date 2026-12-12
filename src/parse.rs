@@ -315,8 +315,7 @@ impl fmt::Display for UnitParseError {
     }
 }
 
-#[cfg(feature = "std")]
-impl std::error::Error for UnitParseError {}
+impl core::error::Error for UnitParseError {}
 
 #[cfg(test)]
 mod tests {
@@ -535,6 +534,15 @@ mod tests {
         assert_parse_err!("12\u{b}KB");
         assert_parse_err!("12\u{c}KB");
         assert_parse_err!("12\u{a0}KB");
+    }
+
+    #[test]
+    fn unit_parse_error_implements_core_error() {
+        let err = "xyz".parse::<Unit>().unwrap_err();
+        let err: &dyn core::error::Error = &err;
+
+        assert!(err.to_string().contains("xyz"));
+        assert!(err.source().is_none());
     }
 
     #[test]
