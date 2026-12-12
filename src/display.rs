@@ -282,7 +282,6 @@ mod tests {
 
     #[cfg(feature = "std")]
     quickcheck::quickcheck! {
-        #[test]
         fn ideal_unit_selection_std_no_std_iec(bytes: ByteSize) -> bool {
             if bytes.0 < 1025 {
                 return true;
@@ -293,7 +292,6 @@ mod tests {
             ideal_unit_std(size, crate::KIB, crate::LN_KIB) == ideal_unit_no_std(size, crate::KIB)
         }
 
-        #[test]
         fn ideal_unit_selection_std_no_std_si(bytes: ByteSize) -> bool {
             if bytes.0 < 1025 {
                 return true;
@@ -304,7 +302,6 @@ mod tests {
             ideal_unit_std(size, crate::KB, crate::LN_KB) == ideal_unit_no_std(size, crate::KB)
         }
 
-        #[test]
         fn ideal_unit_selection_std_no_std_iec_bits(bytes: ByteSize) -> bool {
             if bytes.0 < 128 {
                 return true;
@@ -316,7 +313,6 @@ mod tests {
                 == ideal_unit_no_std(size, crate::KIB)
         }
 
-        #[test]
         fn ideal_unit_selection_std_no_std_si_bits(bytes: ByteSize) -> bool {
             if bytes.0 < 125 {
                 return true;
