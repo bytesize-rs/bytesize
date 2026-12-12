@@ -15,7 +15,7 @@ impl<'de> Deserialize<'de> for ByteSize {
             type Value = ByteSize;
 
             fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("an integer or string")
+                formatter.write_str("a non-negative integer or a byte size string")
             }
 
             fn visit_i64<E: de::Error>(self, value: i64) -> Result<Self::Value, E> {
@@ -24,7 +24,7 @@ impl<'de> Deserialize<'de> for ByteSize {
                 } else {
                     Err(E::invalid_value(
                         de::Unexpected::Signed(value),
-                        &"integer overflow",
+                        &"a non-negative integer",
                     ))
                 }
             }
@@ -39,7 +39,7 @@ impl<'de> Deserialize<'de> for ByteSize {
                 } else {
                     Err(E::invalid_value(
                         de::Unexpected::Str(value),
-                        &"parsable string",
+                        &r#"a byte size string such as "1 MiB""#,
                     ))
                 }
             }
@@ -68,6 +68,8 @@ impl Serialize for ByteSize {
 
 #[cfg(test)]
 mod tests {
+    use alloc::string::ToString as _;
+
     use super::*;
 
     use serde::{Deserialize, Serialize};
@@ -91,6 +93,25 @@ mod tests {
         // i64 MAX
         let s = toml::from_str::<S>(r#"x = "9223372036854775807""#).unwrap();
         assert_eq!(s.x, "9223372036854775807".parse::<ByteSize>().unwrap());
+    }
+
+    #[test]
+    fn invalid_values_describe_expected_byte_sizes() {
+        for (input, expected) in [
+            ("-1", "expected a non-negative integer"),
+            (r#""bad""#, r#"expected a byte size string such as "1 MiB""#),
+            (
+                "true",
+                "expected a non-negative integer or a byte size string",
+            ),
+        ] {
+            let error = serde_json::from_str::<ByteSize>(input).unwrap_err();
+
+            assert!(
+                error.to_string().contains(expected),
+                "Unexpected error for {input}: {error}"
+            );
+        }
     }
 
     #[test]

@@ -233,7 +233,10 @@ fn rounds_up_to_unit(value: f64, unit: u64, precision: usize) -> bool {
 
 #[allow(dead_code)] // used in no-std contexts
 fn ideal_unit_no_std(size: f64, unit: u64) -> usize {
-    assert!(size >= unit as f64, "only called when bytes >= unit");
+    assert!(
+        size >= unit as f64,
+        "Expected a size of at least {unit}, got {size}"
+    );
 
     let mut ideal_prefix = 0;
     let mut ideal_size = size;
@@ -253,7 +256,10 @@ fn ideal_unit_no_std(size: f64, unit: u64) -> usize {
 #[cfg(feature = "std")]
 #[allow(dead_code)] // used in std contexts
 fn ideal_unit_std(size: f64, unit: u64, unit_base: f64) -> usize {
-    assert!(size >= unit as f64, "only called when bytes >= unit");
+    assert!(
+        size >= unit as f64,
+        "Expected a size of at least {unit}, got {size}"
+    );
 
     // `ln()` is a fast approximation, but it's not precise enough to trust at power-of-`unit`
     // boundaries: `f64::ln` can round such that `size.ln() / unit_base` lands one exponent above
@@ -346,7 +352,7 @@ mod tests {
             assert_eq!(
                 ideal_unit_std(size, crate::KIB, crate::LN_KIB),
                 ideal_unit_no_std(size, crate::KIB),
-                "mismatch at {bytes} bytes (IEC)",
+                "IEC unit selection differs for {bytes} bytes with and without std",
             );
         }
 
@@ -361,7 +367,7 @@ mod tests {
             assert_eq!(
                 ideal_unit_std(size, crate::KB, crate::LN_KB),
                 ideal_unit_no_std(size, crate::KB),
-                "mismatch at {bytes} bytes (SI)",
+                "SI unit selection differs for {bytes} bytes with and without std",
             );
         }
     }
