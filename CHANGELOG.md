@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 3.0.0
+
 - Add `Unit::bytes()` and `Unit::symbol()`. Implement `Copy`, `Eq`, and `Hash` for `Unit`.
 - Allow only spaces and horizontal tabs as whitespace between a number and its unit.
 - Add `ByteSize::ZERO`, `ByteSize::MAX`, and `ByteSize::is_zero()`.
