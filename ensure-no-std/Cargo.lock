@@ -5,6 +5,13 @@ version = 4
 [[package]]
 name = "bytesize"
 version = "2.8.0"
+dependencies = [
+ "bytesize-parser",
+]
+
+[[package]]
+name = "bytesize-parser"
+version = "2.0.0"
 
 [[package]]
 name = "ensure-no-std"

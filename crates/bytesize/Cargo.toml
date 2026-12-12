@@ -15,7 +15,12 @@ edition.workspace = true
 rust-version.workspace = true
 
 [package.metadata.cargo_check_external_types]
-allowed_external_types = ["arbitrary::*", "schemars::*", "serde_core::*"]
+allowed_external_types = [
+  "arbitrary::*",
+  "bytesize_parser::*",
+  "schemars::*",
+  "serde_core::*",
+]
 
 [package.metadata.cargo-semver-checks.lints]
 # Remove after 2.8.0. Adding Copy to Unit can change how closures capture it.
@@ -28,11 +33,14 @@ all-features = true
 default = ["std"]
 std = []
 arbitrary = ["dep:arbitrary"]
+macros = ["dep:bytesize-macros"]
 schemars-1 = ["dep:schemars"]
 serde = ["dep:serde_core"]
 
 [dependencies]
 arbitrary = { version = "1", optional = true }
+bytesize-macros = { version = "=2.0.0", path = "../bytesize-macros", optional = true }
+bytesize-parser.workspace = true
 schemars = { version = "1", optional = true, default-features = false }
 serde_core = { version = "1", optional = true }
 

@@ -1,7 +1,7 @@
 //! Use [`bytesize!`] to parse a byte size at compile time.
 //!
-//! Add both `bytesize` and `bytesize-macros` to your dependencies. The macro expands
-//! to a call to [`::bytesize::ByteSize::b`], so you can use it in constants.
+//! Enable the `macros` feature on `bytesize` to import the macro from that crate.
+//! You can also import it directly from `bytesize_macros` as shown below.
 //!
 //! ```
 //! use bytesize::ByteSize;
@@ -14,13 +14,12 @@
 
 use proc_macro::TokenStream;
 
-use bytesize::ByteSize;
 use quote::quote;
 use syn::{Error, LitStr, parse_macro_input};
 
-/// Parses one string literal as a [`ByteSize`].
+/// Parses one string literal as a `bytesize::ByteSize`.
 ///
-/// This macro uses the same parser as `str::parse::<ByteSize>()`. It discards
+/// This macro accepts the same sizes as `str::parse::<ByteSize>()`. It discards
 /// fractional bytes and limits the result to [`u64::MAX`].
 ///
 /// Invalid sizes cause a compile error.
@@ -49,8 +48,8 @@ pub fn bytesize(input: TokenStream) -> TokenStream {
             .into();
     }
 
-    match literal.value().parse::<ByteSize>() {
-        Ok(ByteSize(bytes)) => quote!(::bytesize::ByteSize::b(#bytes)),
+    match bytesize_parser::parse_bytes(&literal.value()) {
+        Ok(bytes) => quote!(::bytesize::ByteSize::b(#bytes)),
         Err(err) => Error::new(literal.span(), err).into_compile_error(),
     }
     .into()

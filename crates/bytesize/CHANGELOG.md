@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add the optional `macros` feature to parse byte size literals at compile time with `bytesize!`.
+
 ## 2.8.0
 
 - Restrict whitespace other than spaces and horizontal tabs between a number and its unit.

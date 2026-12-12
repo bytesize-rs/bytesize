@@ -22,6 +22,7 @@ Features:
 - `ByteSize` type which presents size units convertible to different size units.
 - Arithmetic operations for `ByteSize`.
 - `FromStr` impl for `ByteSize`, allowing for parsing string size representations like "1.5KiB" and "521TiB".
+- Compile-time byte size literals with the optional `macros` feature.
 - Serde support for binary and human-readable deserializers like JSON.
 - Enable `schemars-1` to derive `schemars::JsonSchema` on types with `ByteSize` fields. The input schema accepts byte counts and strings. The output schema describes Serde's strings.
 
@@ -33,6 +34,16 @@ Construction using SI or IEC helpers.
 use bytesize::ByteSize;
 
 assert!(ByteSize::kib(4) > ByteSize::kb(4));
+```
+
+Enable the `macros` feature to parse a string literal at compile time.
+
+```rust
+use bytesize::{ByteSize, bytesize};
+
+const LIMIT: ByteSize = bytesize!("1.5 GiB");
+
+assert_eq!(LIMIT, ByteSize::mib(1536));
 ```
 
 Display as human-readable string.
