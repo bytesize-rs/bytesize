@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add the `deser-0_10` feature for `ByteSize` and the `deser::ExactBytes` adapter for exact byte counts (requires Rust 1.88).
+- Add `serde::serialize_as_bytes` to serialize exact byte counts without rounding.
 
 ## 2.8.0
 
