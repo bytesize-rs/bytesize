@@ -19,16 +19,15 @@ impl str::FromStr for ByteSize {
         let number = take_while(value, |c| c.is_ascii_digit() || c == '.');
         let (whole, fraction) = number.split_once('.').unwrap_or((number, ""));
 
-        if (whole.is_empty() && fraction.is_empty()) || fraction.contains('.') {
-            // Preserve the errors from the original float parser.
-            let reason = if number.is_empty() {
-                "cannot parse float from empty string"
-            } else {
-                "invalid float literal"
-            };
-
+        if whole.is_empty() && fraction.is_empty() {
             return Err(format!(
-                "couldn't parse {value:?} into a ByteSize, {reason}"
+                "Failed to parse byte size {value:?}: expected a number"
+            ));
+        }
+
+        if fraction.contains('.') {
+            return Err(format!(
+                "Failed to parse byte size {value:?}: multiple decimal points"
             ));
         }
 
@@ -37,8 +36,8 @@ impl str::FromStr for ByteSize {
         } else {
             let suffix = value[number.len()..].trim_start_matches(WHITESPACE);
 
-            suffix.parse::<Unit>().map_err(|error| {
-                format!("couldn't parse {suffix:?} into a known SI unit, {error}")
+            suffix.parse::<Unit>().map_err(|UnitParseError(unit)| {
+                format!("Failed to parse byte size {value:?}: unknown unit {unit:?}")
             })?
         };
 
@@ -298,7 +297,7 @@ fn to_string_truncate(unit: &str) -> String {
         } else if unit.is_char_boundary(6) {
             format!("{}...", &unit[..6])
         } else {
-            unreachable!("char boundary will be within 4 bytes")
+            unreachable!("A UTF-8 character boundary must occur within four bytes")
         }
     } else {
         unit.to_owned()
@@ -311,7 +310,7 @@ pub struct UnitParseError(String);
 
 impl fmt::Display for UnitParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Failed to parse unit \"{}\"", self.0)
+        write!(f, "Unknown byte unit {:?}", self.0)
     }
 }
 
@@ -335,7 +334,7 @@ mod tests {
             assert_eq!(
                 input.parse::<ByteSize>(),
                 Ok(ByteSize(bytes)),
-                "{input:?} should parse as {bytes} bytes"
+                "Expected {input:?} to parse as {bytes} bytes"
             );
         };
     }
@@ -345,7 +344,7 @@ mod tests {
             let input = $input;
             assert!(
                 input.parse::<ByteSize>().is_err(),
-                "parsing {input:?} should fail"
+                "Expected a parse error for {input:?}"
             );
         };
         ($input:expr, $message:literal) => {
@@ -353,7 +352,7 @@ mod tests {
             assert_eq!(
                 input.parse::<ByteSize>(),
                 Err(String::from($message)),
-                "parsing {input:?} should fail with the expected error"
+                "Unexpected parse result for {input:?}"
             );
         };
     }
@@ -482,9 +481,7 @@ mod tests {
 
     #[test]
     fn bare_decimal_without_unit_is_bytes() {
-        // A bare decimal with no unit should parse as bytes, consistent with how a
-        // bare integer like "500" and an explicit "500.0 B" are parsed. Previously
-        // these failed with a confusing "couldn't parse \"\" into a known SI unit".
+        // A bare decimal defaults to bytes.
         assert_parse_ok!("500.0", 500);
         assert_parse_ok!("500", 500);
         assert_parse_ok!("500.0 B", 500);
@@ -539,21 +536,19 @@ mod tests {
 
     #[test]
     fn when_err() {
-        assert_parse_err!(
-            "",
-            r#"couldn't parse "" into a ByteSize, cannot parse float from empty string"#
-        );
+        assert_parse_err!("", r#"Failed to parse byte size "": expected a number"#);
         assert_parse_err!(
             "a124GB",
-            r#"couldn't parse "a124GB" into a ByteSize, cannot parse float from empty string"#
+            r#"Failed to parse byte size "a124GB": expected a number"#
         );
-        assert_parse_err!(
-            ".",
-            r#"couldn't parse "." into a ByteSize, invalid float literal"#
-        );
+        assert_parse_err!(".", r#"Failed to parse byte size ".": expected a number"#);
         assert_parse_err!(
             "1.3.4 KB",
-            r#"couldn't parse "1.3.4 KB" into a ByteSize, invalid float literal"#
+            r#"Failed to parse byte size "1.3.4 KB": multiple decimal points"#
+        );
+        assert_parse_err!(
+            "12 XB",
+            r#"Failed to parse byte size "12 XB": unknown unit "XB""#
         );
 
         assert_parse_err!("1.3 42.0 B");
@@ -561,6 +556,13 @@ mod tests {
         // The original implementation did not account for the possibility that users may
         // use whitespace to visually separate digits, thus treat it as an error
         assert_parse_err!("1 000 B");
+    }
+
+    #[test]
+    fn unknown_unit_escapes_control_characters() {
+        let error = "B\n".parse::<Unit>().unwrap_err();
+
+        assert_eq!(error.to_string(), r#"Unknown byte unit "B\n""#);
     }
 
     #[test]

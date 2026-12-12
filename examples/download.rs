@@ -22,7 +22,7 @@ fn main() {
     let style = ProgressStyle::with_template(
         "{msg} [{bar:40.cyan/blue}] {bytes}/{total_bytes} ({speed}/s, {eta})",
     )
-    .expect("valid progress template")
+    .expect("Progress bar template should be valid")
     .progress_chars("=> ")
     .with_key("speed", format_speed);
 
