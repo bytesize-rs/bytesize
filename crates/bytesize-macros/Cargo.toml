@@ -14,12 +14,9 @@ rust-version.workspace = true
 proc-macro = true
 
 [dependencies]
-bytesize-parser.workspace = true
+bytesize-parser = { workspace = true }
 quote = "1"
-syn = { version = "2", default-features = false, features = [
-  "parsing",
-  "proc-macro",
-] }
+syn = { version = "2", default-features = false, features = ["parsing", "proc-macro"] }
 
 [dev-dependencies]
 bytesize = { path = "../bytesize", default-features = false }

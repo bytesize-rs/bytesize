@@ -2,6 +2,12 @@
   "printWidth": 80,
   "overrides": [
     {
+      "files": ["**/*.toml"],
+      "options": {
+        "printWidth": 120
+      }
+    },
+    {
       "files": ["**/*.md"],
       "options": {
         "proseWrap": "never",
