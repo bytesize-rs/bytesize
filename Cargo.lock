@@ -82,6 +82,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bytesize-macros"
+version = "0.1.0"
+dependencies = [
+ "bytesize",
+ "quote",
+ "syn 2.0.106",
+]
+
+[[package]]
 name = "cc"
 version = "1.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
