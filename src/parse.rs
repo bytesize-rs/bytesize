@@ -544,17 +544,22 @@ mod tests {
             s.parse::<ByteSize>()
         }
 
-        for (value, reason) in [
-            ("", "cannot parse float from empty string"),
-            ("a124GB", "cannot parse float from empty string"),
-            (".", "invalid float literal"),
-            ("1.3.4 KB", "invalid float literal"),
-        ] {
-            assert_eq!(
-                parse(value).unwrap_err(),
-                format!("couldn't parse {value:?} into a ByteSize, {reason}")
-            );
-        }
+        assert_eq!(
+            parse("").unwrap_err(),
+            r#"couldn't parse "" into a ByteSize, cannot parse float from empty string"#
+        );
+        assert_eq!(
+            parse("a124GB").unwrap_err(),
+            r#"couldn't parse "a124GB" into a ByteSize, cannot parse float from empty string"#
+        );
+        assert_eq!(
+            parse(".").unwrap_err(),
+            r#"couldn't parse "." into a ByteSize, invalid float literal"#
+        );
+        assert_eq!(
+            parse("1.3.4 KB").unwrap_err(),
+            r#"couldn't parse "1.3.4 KB" into a ByteSize, invalid float literal"#
+        );
 
         assert!(parse("1.3 42.0 B").is_err());
         assert!(parse("1.3 ... B").is_err());
