@@ -47,40 +47,25 @@ impl<'de> Deserialize<'de> for ByteSize {
 
 /// Serializes the exact byte count as a string such as `"1500 B"`.
 ///
-/// Apply `#[deser(serialize_as = ExactBytes)]` to a [`ByteSize`] field to preserve its value when
-/// you serialize and deserialize it.
+/// The usual [`ByteSize`] deserializer reads this string without rounding.
 ///
 /// # Example
 ///
-/// Enable `deser-0_10` on `bytesize` and `derive` on `deser` 0.10. This example also uses
-/// `deser-json` 0.10.
+/// Requires `bytesize` with `deser-0_10`, `deser` 0.10 with `derive`, and `deser-json` 0.10.
 ///
 /// ```ignore
 /// use bytesize::{ByteSize, deser::ExactBytes};
-/// use deser::{Deserialize, Serialize};
 ///
-/// #[derive(Serialize, Deserialize)]
+/// #[derive(deser::Serialize, deser::Deserialize)]
 /// struct Config {
 ///     #[deser(serialize_as = ExactBytes)]
 ///     limit: ByteSize,
 /// }
 ///
-/// fn main() {
-///     let limit = ByteSize::b(1500);
-///
-///     // The default display string rounds the byte count.
-///     let rounded = deser_json::to_string(&limit).unwrap();
-///     assert_eq!(rounded, r#""1.5 KiB""#);
-///     let parsed = deser_json::from_str::<ByteSize>(&rounded).unwrap();
-///     assert_eq!(parsed, ByteSize::b(1536));
-///
-///     // ExactBytes preserves the original count with the usual deserializer.
-///     let json = deser_json::to_string(&Config { limit }).unwrap();
-///     assert_eq!(json, r#"{"limit":"1500 B"}"#);
-///
-///     let config = deser_json::from_str::<Config>(&json).unwrap();
-///     assert_eq!(config.limit, limit);
-/// }
+/// let limit = ByteSize::b(1500);
+/// let json = deser_json::to_string(&Config { limit }).unwrap();
+/// assert_eq!(json, r#"{"limit":"1500 B"}"#);
+/// assert_eq!(deser_json::from_str::<Config>(&json).unwrap().limit, limit);
 /// ```
 pub struct ExactBytes;
 
