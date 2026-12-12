@@ -47,7 +47,6 @@ jobs:
         uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
         with:
           toolchain: ${{ matrix.toolchain.version }}
-          target: thumbv6m-none-eabi
 
       - name: Install just, nextest
         uses: taiki-e/install-action@v2.90.19
@@ -61,6 +60,23 @@ jobs:
       - name: Test
         run: just test
 
+  no-std:
+    name: no-std
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install Rust (stable)
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        with:
+          toolchain: stable
+          target: thumbv6m-none-eabi
+
+      - name: Install just
+        uses: taiki-e/install-action@v2.90.19
+        with:
+          tool: just
+
       - name: Build (no-std)
-        if: matrix.toolchain.name == 'stable'
         run: just build-no-std
