@@ -8,6 +8,7 @@
 - Parse bare decimal byte counts with no unit (e.g., `"500.0"`) as bytes, consistent with bare integers like `"500"`.
 - Implement `core::error::Error` for `UnitParseError` even when `std` is disabled.
 - Fix floating-point rounding errors when parsing fractional byte counts (e.g., `"2.01 KB"` now gives 2010 bytes instead of 2009).
+- Honor field width, fill, and alignment for all `ByteSize::display()` styles.
 
 ## 2.7.1
 
