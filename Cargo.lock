@@ -59,6 +59,7 @@ dependencies = [
  "codspeed-divan-compat",
  "indicatif",
  "quickcheck",
+ "quickcheck_macros",
  "serde",
  "serde_core",
  "serde_json",
@@ -511,6 +512,17 @@ dependencies = [
  "env_logger",
  "log",
  "rand",
+]
+
+[[package]]
+name = "quickcheck_macros"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9a28b8493dd664c8b171dd944da82d933f7d456b829bfb236738e1fe06c5ba4"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.106",
 ]
 
 [[package]]
