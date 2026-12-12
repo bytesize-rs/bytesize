@@ -87,6 +87,40 @@ where
     &s[..offset]
 }
 
+impl ByteSize {
+    /// Converts a whole number of units to a byte count.
+    ///
+    /// Returns `None` if the byte count exceeds [`u64::MAX`].
+    ///
+    /// ```
+    /// use bytesize::{ByteSize, Unit};
+    ///
+    /// let unit = "MiB".parse::<Unit>().unwrap();
+    /// assert_eq!(ByteSize::checked_from_unit(4, unit), Some(ByteSize::mib(4)));
+    /// assert_eq!(ByteSize::checked_from_unit(16, Unit::ExbiByte), None);
+    /// ```
+    pub const fn checked_from_unit(count: u64, unit: Unit) -> Option<Self> {
+        match count.checked_mul(unit.factor()) {
+            Some(bytes) => Some(Self(bytes)),
+            None => None,
+        }
+    }
+
+    /// Returns the size in the specified unit, including fractional units.
+    ///
+    /// The result can lose precision for large byte counts.
+    ///
+    /// ```
+    /// use bytesize::{ByteSize, Unit};
+    ///
+    /// let unit = "KiB".parse::<Unit>().unwrap();
+    /// assert_eq!(ByteSize::b(1536).as_unit(unit), 1.5);
+    /// ```
+    pub const fn as_unit(&self, unit: Unit) -> f64 {
+        self.as_u64() as f64 / unit.factor() as f64
+    }
+}
+
 /// Scale unit.
 ///
 /// ```
@@ -145,7 +179,7 @@ pub enum Unit {
 }
 
 impl Unit {
-    fn factor(&self) -> u64 {
+    const fn factor(&self) -> u64 {
         match self {
             Self::Byte => 1,
             // decimal units
@@ -561,6 +595,32 @@ mod tests {
         // The original implementation did not account for the possibility that users may
         // use whitespace to visually separate digits, thus treat it as an error
         assert_parse_err!("1 000 B");
+    }
+
+    #[test]
+    fn dynamic_unit_conversions() {
+        const MAX: Option<ByteSize> = ByteSize::checked_from_unit(u64::MAX, Unit::Byte);
+        const KIB: f64 = ByteSize::b(1536).as_unit(Unit::KibiByte);
+
+        assert_eq!(MAX, Some(ByteSize::b(u64::MAX)));
+        assert_eq!(KIB, 1.5);
+        assert_eq!(
+            ByteSize::checked_from_unit(0, Unit::ExaByte),
+            Some(ByteSize::b(0))
+        );
+        assert_eq!(
+            ByteSize::checked_from_unit(15, Unit::ExbiByte),
+            Some(ByteSize::eib(15))
+        );
+        assert_eq!(ByteSize::checked_from_unit(16, Unit::ExbiByte), None);
+
+        let mib = "MiB".parse::<Unit>().unwrap();
+        assert_eq!(ByteSize::checked_from_unit(4, mib), Some(ByteSize::mib(4)));
+        assert_eq!(
+            ByteSize::mib(4).as_unit(Unit::MegaByte),
+            ByteSize::mib(4).as_mb()
+        );
+        assert_eq!(ByteSize::b(17).as_unit(Unit::Byte), 17.0);
     }
 
     #[test]
