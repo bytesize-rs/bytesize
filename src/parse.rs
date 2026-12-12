@@ -18,6 +18,9 @@ impl str::FromStr for ByteSize {
         }
         let number = take_while(value, |c| c.is_ascii_digit() || c == '.');
         match number.parse::<f64>() {
+            // A bare number means bytes. Check before skipping whitespace so
+            // trailing newlines and other Unicode whitespace remain invalid.
+            Ok(v) if number.len() == value.len() => Ok(Self(v as u64)),
             Ok(v) => {
                 let suffix = skip_while(&value[number.len()..], char::is_whitespace);
                 match suffix.parse::<Unit>() {
@@ -353,6 +356,33 @@ mod tests {
     }
 
     #[test]
+    fn bare_decimal_without_unit_is_bytes() {
+        // shortcut for writing test cases
+        fn parse(s: &str) -> u64 {
+            s.parse::<ByteSize>().unwrap().0
+        }
+
+        // A bare decimal with no unit should parse as bytes, consistent with how a
+        // bare integer like "500" and an explicit "500.0 B" are parsed. Previously
+        // these failed with a confusing "couldn't parse \"\" into a known SI unit".
+        assert_eq!(parse("500.0"), 500);
+        assert_eq!(parse("500.0"), parse("500"));
+        assert_eq!(parse("500.0"), parse("500.0 B"));
+        assert_eq!(parse("1.5"), 1); // truncates like "1.5 B"
+        assert_eq!(parse("1.5"), parse("1.5 B"));
+        assert_eq!(parse("0.0"), 0);
+        assert_eq!(parse("500."), 500);
+
+        // A bare integer that overflows `u64` saturates, matching the existing
+        // behaviour of the same value with an explicit "B" suffix.
+        assert_eq!(parse("99999999999999999999"), u64::MAX);
+        assert_eq!(
+            parse("99999999999999999999"),
+            parse("99999999999999999999B")
+        );
+    }
+
+    #[test]
     fn surrounding_spaces_and_tabs_are_ignored() {
         // shortcut for writing test cases
         fn parse(s: &str) -> u64 {
@@ -367,6 +397,7 @@ mod tests {
         assert_eq!(parse("\t 1.5 KiB  \t"), (1.5 * Unit::KibiByte) as u64);
         assert_eq!(parse("  521TiB  "), 521 * Unit::TebiByte);
         assert_eq!(parse(" 500 "), 500);
+        assert_eq!(parse(" 500.0\t"), 500);
 
         // Only spaces and tabs: a newline or any other Unicode whitespace is an
         // error, as is whitespace that separates digits or an empty value.
@@ -374,6 +405,8 @@ mod tests {
         assert!("\n12 MB".parse::<ByteSize>().is_err());
         assert!("12 MB\r\n".parse::<ByteSize>().is_err());
         assert!("12 MB\u{a0}".parse::<ByteSize>().is_err());
+        assert!("500\n".parse::<ByteSize>().is_err());
+        assert!("500.0\u{a0}".parse::<ByteSize>().is_err());
         assert!(" 1 000 B ".parse::<ByteSize>().is_err());
         assert!("   ".parse::<ByteSize>().is_err());
     }

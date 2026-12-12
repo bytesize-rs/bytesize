@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Parse bare decimal byte counts with no unit (e.g., `"500.0"`) as bytes, consistent with bare integers like `"500"`.
+
 ## 2.7.1
 
 - Values which round up during display now show the higher unit, e.g., `1024.0 KiB` is now `1.0 MiB`.
