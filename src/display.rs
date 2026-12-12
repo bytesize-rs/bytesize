@@ -65,12 +65,16 @@ impl Format {
 
 /// Formatting display wrapper for [`ByteSize`].
 ///
-/// Supports various styles, see methods. By default, the [`iec()`](Self::iec()) style is used.
+/// The default style is [`iec()`](Self::iec()). Width and alignment apply to the
+/// entire value, including the unit. Precision sets the number of decimal places
+/// for scaled values.
 ///
 /// # Examples
 ///
 /// ```
 /// # use bytesize::ByteSize;
+/// assert_eq!(format!("{:>10.2}", ByteSize::kb(1).display().si()), "   1.00 kB");
+///
 /// assert_eq!(
 ///     "1.0 MiB",
 ///     ByteSize::mib(1).display().iec().to_string(),
@@ -147,10 +151,8 @@ impl Display {
         self.format = Format::SiBits;
         self
     }
-}
 
-impl fmt::Display for Display {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn write_value(&self, f: &mut impl fmt::Write, precision: usize) -> fmt::Result {
         let bytes = self.byte_size.as_u64();
 
         let is_bits = self.format.is_bits();
@@ -162,7 +164,6 @@ impl fmt::Display for Display {
         let unit_prefixes = self.format.unit_prefixes();
         let unit_separator = self.format.unit_separator();
         let unit_suffix = self.format.unit_suffix();
-        let precision = f.precision().unwrap_or(1);
 
         let threshold = if is_bits {
             unit.div_ceil(BITS_PER_BYTE)
@@ -209,6 +210,55 @@ impl fmt::Display for Display {
             )?;
         }
 
+        Ok(())
+    }
+}
+
+impl fmt::Display for Display {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let precision = f.precision().unwrap_or(1);
+
+        let Some(width) = f.width() else {
+            return self.write_value(f, precision);
+        };
+
+        // Measure the rounded value and unit. Formatter::pad would also use
+        // precision to truncate the text, which can cut off the unit.
+        let mut counter = CharCounter::default();
+        self.write_value(&mut counter, precision)?;
+
+        let padding = width.saturating_sub(counter.count);
+        let (left, right) = match f.align() {
+            Some(fmt::Alignment::Right) => (padding, 0),
+            Some(fmt::Alignment::Center) => (padding / 2, padding - padding / 2),
+            Some(fmt::Alignment::Left) | None => (0, padding),
+        };
+
+        let mut buf = [0u8; 4];
+        let fill = f.fill().encode_utf8(&mut buf);
+
+        for _ in 0..left {
+            f.write_str(fill)?;
+        }
+
+        self.write_value(f, precision)?;
+
+        for _ in 0..right {
+            f.write_str(fill)?;
+        }
+
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct CharCounter {
+    count: usize,
+}
+
+impl fmt::Write for CharCounter {
+    fn write_str(&mut self, value: &str) -> fmt::Result {
+        self.count += value.chars().count();
         Ok(())
     }
 }
@@ -486,6 +536,26 @@ mod tests {
     }
 
     #[test]
+    fn display_wrapper_alignment() {
+        let size = ByteSize::b(1536);
+        let display = size.display();
+
+        assert_eq!(format!("|{:>12.2}|", display.iec()), "|    1.50 KiB|");
+        assert_eq!(format!("{:12.2}", size.display()), format!("{size:12.2}"));
+        assert_eq!(format!("{:·^10}", size.display().si()), "··1.5 kB··");
+        assert_eq!(format!("{:-<7}", size.display().iec_short()), "1.5K---");
+        assert_eq!(format!("{:>7}", size.display().si_short()), "   1.5k");
+        assert_eq!(format!("{:>10.0}", size.display().iec_bits()), "    12 Kib");
+        assert_eq!(format!("{:>10.0}", size.display().si_bits()), "     12 kb");
+        assert_eq!(format!("{:3.2}", size.display()), "1.50 KiB");
+        assert_eq!(format!("{:🦀^6}", ByteSize::b(5).display()), "🦀5 B🦀🦀");
+        assert_eq!(
+            format!("{:>10}", ByteSize::b(1_048_575).display()),
+            "   1.0 MiB"
+        );
+    }
+
+    #[test]
     fn display_propagates_write_errors() {
         struct FailingWriter;
 
@@ -496,6 +566,8 @@ mod tests {
         }
 
         let mut writer = FailingWriter;
+
+        assert!(write!(writer, "{:>10}", ByteSize::b(1).display()).is_err());
 
         assert_eq!(
             Err(fmt::Error),
