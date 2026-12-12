@@ -18,15 +18,9 @@ function bump_changelog_version() {
 
     echo "${package_dir}/CHANGELOG.md | $current_version -> $version"
 
-    # get changelog chunk and save to temp file
-    cat "$changelog_file" |
-        # skip up to unreleased heading
-        sed '1,/Unreleased/ d' |
-        # take up to previous version heading
-        sed "/$current_version/ q" |
-        # drop last line
-        sed '$d' \
-            >"$change_chunk_file"
+    # Read the file directly so that sed can quit without breaking an upstream pipe.
+    sed -e '1,/Unreleased/ d' -e "/$current_version/ q" "$changelog_file" |
+        sed '$d' >"$change_chunk_file"
 
     # if word count of changelog chunk is 0 then insert filler changelog chunk
     if [[ "$(wc -w "$change_chunk_file" | awk '{ print $1 }')" == "0" ]]; then
