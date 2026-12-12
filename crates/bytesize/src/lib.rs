@@ -348,9 +348,7 @@ impl ByteSize {
             format: Format::Iec,
         }
     }
-}
 
-impl ByteSize {
     /// Adds two byte counts.
     ///
     /// Returns `None` on overflow.
