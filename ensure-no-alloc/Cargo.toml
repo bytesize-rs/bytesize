@@ -10,5 +10,8 @@ panic = "abort"
 [profile.release]
 panic = "abort"
 
+[features]
+serde = ["bytesize/serde"]
+
 [dependencies]
 bytesize = { path = "..", default-features = false }

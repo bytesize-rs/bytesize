@@ -3,11 +3,11 @@
 <!-- prettier-ignore-start -->
 
 [![crates.io](https://img.shields.io/crates/v/bytesize?label=latest)](https://crates.io/crates/bytesize)
-[![Documentation](https://docs.rs/bytesize/badge.svg?version=2.7.0)](https://docs.rs/bytesize/2.7.0)
+[![Documentation](https://docs.rs/bytesize/badge.svg?version=2.7.1)](https://docs.rs/bytesize/2.7.1)
 ![Version](https://img.shields.io/badge/rustc-1.85+-ab6000.svg)
 ![Apache 2.0 licensed](https://img.shields.io/crates/l/bytesize.svg)
 <br />
-[![Dependency Status](https://deps.rs/crate/bytesize/2.7.0/status.svg)](https://deps.rs/crate/bytesize/2.7.0)
+[![Dependency Status](https://deps.rs/crate/bytesize/2.7.1/status.svg)](https://deps.rs/crate/bytesize/2.7.1)
 [![Download](https://img.shields.io/crates/d/bytesize.svg)](https://crates.io/crates/bytesize)
 
 <!-- prettier-ignore-end -->
@@ -26,12 +26,11 @@ Features:
 
 ### Feature flags
 
-- `std` (default): Enables the `alloc` feature and standard library optimizations.
-- `alloc`: Enables allocator-backed integrations.
-- `arbitrary`: Implements `arbitrary::Arbitrary` for [`ByteSize`].
-- `serde`: Enables `alloc` and implements serialization and deserialization for [`ByteSize`].
+- `std` (default): Enables standard library optimizations for formatting.
+- `arbitrary`: Implements `arbitrary::Arbitrary` for `ByteSize`.
+- `serde`: Implements serialization and deserialization for `ByteSize`.
 
-Parsing and formatting are available without default features and do not allocate.
+With `default-features = false`, you can parse and format byte sizes without `std` or a global allocator. The `serde` feature also works in this configuration.
 
 ### Examples
 

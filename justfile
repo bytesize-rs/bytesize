@@ -12,18 +12,25 @@ msrv_rustup := "+" + msrv
 # Check project.
 [group("lint")]
 check: && clippy
-    just --unstable --fmt --check
+    just --fmt --check
     # fd --hidden -e=toml --exec-batch taplo format --check
     # fd --hidden -e=toml --exec-batch taplo lint
     # fd --hidden --type=file -e=md -e=yml --exec-batch prettier --check
     cargo +nightly fmt -- --check
 
+# Check formatting in CI.
+[group("lint")]
+check-ci:
+    just --fmt --check
+    fd --hidden -e=toml --exec-batch taplo format --check
+    cargo +nightly fmt -- --check
+
 # Format project.
 [group("lint")]
 fmt:
-    just --unstable --fmt
-    # fd --hidden -e=toml --exec-batch taplo format
-    # fd --hidden --type=file -e=md -e=yml --exec-batch prettier --write
+    just --fmt
+    -fd --hidden -e=toml --exec-batch taplo format
+    -fd --hidden --type=file -e=md -e=yml --exec-batch prettier --write
     cargo +nightly fmt
 
 # Update READMEs from crate root documentation.
@@ -36,14 +43,12 @@ update-readme:
 [group("lint")]
 clippy:
     cargo clippy --workspace --all-targets --no-default-features
-    cargo clippy --workspace --all-targets --no-default-features --features alloc
     cargo clippy --workspace --all-targets --all-features
 
 # Test workspace.
 [group("test")]
 test:
     cargo {{ toolchain }} nextest run --workspace --no-default-features
-    cargo {{ toolchain }} nextest run --workspace --no-default-features --features alloc
     cargo {{ toolchain }} nextest run --workspace --all-features
     cargo {{ toolchain }} test --doc --workspace --all-features
     RUSTDOCFLAGS="-D warnings" cargo {{ toolchain }} doc --workspace --no-deps --all-features
@@ -77,6 +82,7 @@ build-no-std:
 # Build crate for a no-alloc target.
 build-no-alloc:
     cargo build --target=thumbv6m-none-eabi --manifest-path=./ensure-no-alloc/Cargo.toml
+    cargo build --target=thumbv6m-none-eabi --manifest-path=./ensure-no-alloc/Cargo.toml --features serde
 
 # Document crates in workspace.
 [group("docs")]

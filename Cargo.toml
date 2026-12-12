@@ -1,11 +1,11 @@
 [package]
 name = "bytesize"
 description = "Semantic wrapper for byte count representations"
-version = "2.7.0"
+version = "2.7.1"
 authors = [
-    "Hyunsik Choi <hyunsik.choi@gmail.com>",
-    "MrCroxx <mrcroxx@outlook.com>",
-    "Rob Ede <robjtede@icloud.com>",
+  "Hyunsik Choi <hyunsik.choi@gmail.com>",
+  "MrCroxx <mrcroxx@outlook.com>",
+  "Rob Ede <robjtede@icloud.com>",
 ]
 keywords = ["byte", "byte-size", "utility", "human-readable", "format"]
 categories = ["development-tools", "filesystem", "no-std"]
@@ -22,17 +22,18 @@ all-features = true
 
 [features]
 default = ["std"]
-alloc = []
-std = ["alloc"]
+std = ["serde_core?/std"]
 arbitrary = ["dep:arbitrary"]
-serde = ["alloc", "dep:serde_core"]
+serde = ["dep:serde_core"]
 
 [dependencies]
 arbitrary = { version = "1", optional = true }
-serde_core = { version = "1", optional = true }
+serde_core = { version = "1", optional = true, default-features = false }
 
 [dev-dependencies]
-divan = "0.1"
+ciborium = "0.2"
+divan = { package = "codspeed-divan-compat", version = "4" }
+indicatif = { version = "0.18", default-features = false }
 quickcheck = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -42,8 +43,9 @@ toml = "1.1"
 name = "display"
 harness = false
 
-[[example]]
-name = "ls"
+[[bench]]
+name = "parse"
+harness = false
 
 [lints.rust]
 rust-2018-idioms = { level = "deny" }

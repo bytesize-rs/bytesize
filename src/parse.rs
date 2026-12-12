@@ -6,6 +6,9 @@ impl str::FromStr for ByteSize {
     type Err = ByteSizeParseError;
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
+        // Ignore surrounding spaces and tabs. Keep newlines and other Unicode whitespace.
+        let input = input.trim_matches(|c| c == ' ' || c == '\t');
+
         if let Ok(v) = input.parse::<u64>() {
             return Ok(Self(v));
         }
@@ -58,6 +61,9 @@ where
 }
 
 /// Error returned when parsing a [`ByteSize`] fails.
+///
+/// [`Error::source`](core::error::Error::source) returns a [`ParseFloatError`] for
+/// an invalid number or a [`UnitParseError`] for an unknown unit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ByteSizeParseError {
     kind: ByteSizeParseErrorKind,
@@ -89,9 +95,7 @@ impl fmt::Display for ByteSizeParseError {
             ByteSizeParseErrorKind::InvalidNumber(error) => {
                 write!(f, "invalid byte size number: {error}")
             }
-            ByteSizeParseErrorKind::InvalidUnit(error) => {
-                write!(f, "invalid byte size unit: {error}")
-            }
+            ByteSizeParseErrorKind::InvalidUnit(error) => error.fmt(f),
         }
     }
 }
@@ -301,6 +305,9 @@ impl str::FromStr for Unit {
 }
 
 /// Error returned when parsing a [`Unit`] fails.
+///
+/// The error stores only the first three bytes of the unit, extended to the
+/// next UTF-8 character boundary if necessary.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct UnitParseError {
     bytes: [u8; 6],
@@ -375,6 +382,21 @@ mod tests {
             "invalid unit \"🦀\"",
             "🦀".parse::<Unit>().unwrap_err().to_string()
         );
+        assert_eq!(
+            "invalid unit \"ab🦀...\"",
+            "ab🦀cd".parse::<Unit>().unwrap_err().to_string()
+        );
+    }
+
+    #[test]
+    fn byte_size_error_sources() {
+        use core::error::Error as _;
+
+        let number = "1.2.3 MB".parse::<ByteSize>().unwrap_err();
+        assert!(number.source().unwrap().is::<ParseFloatError>());
+
+        let unit = "42 widgets".parse::<ByteSize>().unwrap_err();
+        assert!(unit.source().unwrap().is::<UnitParseError>());
     }
 
     #[test]
@@ -418,6 +440,32 @@ mod tests {
     }
 
     #[test]
+    fn surrounding_spaces_and_tabs_are_ignored() {
+        // shortcut for writing test cases
+        fn parse(s: &str) -> u64 {
+            s.parse::<ByteSize>().unwrap().0
+        }
+
+        // Sizes are commonly copied out of a config file or a terminal with a stray
+        // space or tab on either side of the value.
+        assert_eq!(parse(" 12 MB"), 12 * Unit::MegaByte);
+        assert_eq!(parse("12 MB "), 12 * Unit::MegaByte);
+        assert_eq!(parse("\t12 MB\t"), 12 * Unit::MegaByte);
+        assert_eq!(parse("\t 1.5 KiB  \t"), (1.5 * Unit::KibiByte) as u64);
+        assert_eq!(parse("  521TiB  "), 521 * Unit::TebiByte);
+        assert_eq!(parse(" 500 "), 500);
+
+        // Only spaces and tabs: a newline or any other Unicode whitespace is an
+        // error, as is whitespace that separates digits or an empty value.
+        assert!("12 MB\n".parse::<ByteSize>().is_err());
+        assert!("\n12 MB".parse::<ByteSize>().is_err());
+        assert!("12 MB\r\n".parse::<ByteSize>().is_err());
+        assert!("12 MB\u{a0}".parse::<ByteSize>().is_err());
+        assert!(" 1 000 B ".parse::<ByteSize>().is_err());
+        assert!("   ".parse::<ByteSize>().is_err());
+    }
+
+    #[test]
     fn when_err() {
         // shortcut for writing test cases
         fn parse(s: &str) -> Result<ByteSize, ByteSizeParseError> {
@@ -429,7 +477,7 @@ mod tests {
             parse("").unwrap_err().to_string()
         );
         assert_eq!(
-            "invalid byte size unit: invalid unit \"GBX\"",
+            "invalid unit \"GBX\"",
             parse("124GBX").unwrap_err().to_string()
         );
         assert!(parse("a124GB").is_err());
