@@ -472,13 +472,15 @@ mod tests {
     #[quickcheck]
     fn decimal_sizes_match_integer_scaling(bytes: u64) -> bool {
         let decimal = format!("{}.{:018}", bytes / crate::EB, bytes % crate::EB);
+        let exabytes_round_trip =
+            format!("{decimal} EB").parse::<ByteSize>() == Ok(ByteSize(bytes));
 
         // Interpret the same decimal as exbibytes. The product fits in u128.
         let binary = u128::from(bytes) * u128::from(crate::EIB) / u128::from(crate::EB);
+        let exbibytes_match_scaled_bytes = format!("{decimal} EiB").parse::<ByteSize>()
+            == Ok(ByteSize(u64::try_from(binary).unwrap_or(u64::MAX)));
 
-        format!("{decimal} EB").parse::<ByteSize>() == Ok(ByteSize(bytes))
-            && format!("{decimal} EiB").parse::<ByteSize>()
-                == Ok(ByteSize(u64::try_from(binary).unwrap_or(u64::MAX)))
+        exabytes_round_trip && exbibytes_match_scaled_bytes
     }
 
     #[test]
