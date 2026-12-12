@@ -2,18 +2,50 @@
 
 ## Unreleased
 
-- Make `ByteSize` unit accessors, `ByteSize::display()`, and all `Display` style selectors `const`.
-- Add the `schemars-1` feature to implement `schemars::JsonSchema` for `ByteSize`.
-- Add `Unit::bytes()` and `Unit::symbol()`. Implement `Copy`, `Eq`, and `Hash` for `Unit`.
-- Add `ByteSize::from_unit_checked()` to convert a unit count to bytes and return `None` on overflow.
-- Add `ByteSize::as_unit()` to express a byte count in the selected unit.
-- Allow only spaces and horizontal tabs as whitespace between a number and its unit.
-- Add `ByteSize::ZERO`, `ByteSize::MAX`, and `ByteSize::is_zero()`.
-- Add checked and saturating arithmetic methods to `ByteSize`.
-- Parse bare decimal byte counts with no unit (e.g., `"500.0"`) as bytes, consistent with bare integers like `"500"`.
-- Implement `core::error::Error` for `UnitParseError` even when `std` is disabled.
+## 2.8.0
+
+- Restrict whitespace other than spaces and horizontal tabs between a number and its unit.
 - Fix floating-point rounding errors when parsing fractional byte counts (e.g., `"2.01 KB"` now gives 2010 bytes instead of 2009).
+- Parse bare decimal byte counts with no unit (e.g., `"500.0"`) as bytes, consistent with bare integers like `"500"`.
 - Honor field width, fill, and alignment for all `ByteSize::display()` styles.
+- Add `ByteSize::checked_add()` method to return `None` on overflow.
+- Add `ByteSize::checked_sub()` method to return `None` if the result would be negative.
+- Add `ByteSize::checked_mul()` method to return `None` on overflow.
+- Add `ByteSize::checked_div()` method to return `None` on division by zero.
+- Add `ByteSize::saturating_add()` method to return the maximum byte count on overflow.
+- Add `ByteSize::saturating_sub()` method to return zero if the result would be negative.
+- Add `ByteSize::saturating_mul()` method to return the maximum byte count on overflow.
+- Add `ByteSize::from_unit_checked()` method to convert a unit count to bytes and return `None` on overflow.
+- Add `ByteSize::as_unit()` method to express a byte count in the selected unit.
+- Add `Unit::bytes()` method to get the number of bytes in one unit.
+- Add `Unit::symbol()` method to get the canonical unit symbol.
+- Implement `Copy` for `Unit`.
+- Implement `Eq` for `Unit`.
+- Implement `Hash` for `Unit`.
+- Add `ByteSize::ZERO` for a size of zero bytes.
+- Add `ByteSize::MAX` for the largest representable byte count.
+- Add `ByteSize::is_zero()` to check whether a size is zero.
+- Make `ByteSize::as_kb()` method `const`.
+- Make `ByteSize::as_kib()` method `const`.
+- Make `ByteSize::as_mb()` method `const`.
+- Make `ByteSize::as_mib()` method `const`.
+- Make `ByteSize::as_gb()` method `const`.
+- Make `ByteSize::as_gib()` method `const`.
+- Make `ByteSize::as_tb()` method `const`.
+- Make `ByteSize::as_tib()` method `const`.
+- Make `ByteSize::as_pb()` method `const`.
+- Make `ByteSize::as_pib()` method `const`.
+- Make `ByteSize::as_eb()` method `const`.
+- Make `ByteSize::as_eib()` method `const`.
+- Make `ByteSize::display()` method `const`.
+- Make `Display::iec()` method `const`.
+- Make `Display::iec_short()` method `const`.
+- Make `Display::si()` method `const`.
+- Make `Display::si_short()` method `const`.
+- Make `Display::iec_bits()` method `const`.
+- Make `Display::si_bits()` method `const`.
+- Add the `schemars-1` feature to implement `schemars::JsonSchema` for `ByteSize`.
+- Implement `core::error::Error` for `UnitParseError` even when `std` is disabled.
 
 ## 2.7.1
 
