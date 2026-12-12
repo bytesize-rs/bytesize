@@ -69,6 +69,8 @@ version = "2.8.0"
 dependencies = [
  "arbitrary",
  "bigdecimal",
+ "bytesize-macros",
+ "bytesize-parser",
  "ciborium",
  "codspeed-divan-compat",
  "indicatif",
@@ -80,6 +82,20 @@ dependencies = [
  "serde_json",
  "toml",
 ]
+
+[[package]]
+name = "bytesize-macros"
+version = "2.0.0"
+dependencies = [
+ "bytesize",
+ "bytesize-parser",
+ "quote",
+ "syn 2.0.106",
+]
+
+[[package]]
+name = "bytesize-parser"
+version = "2.0.0"
 
 [[package]]
 name = "cc"

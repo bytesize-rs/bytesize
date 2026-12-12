@@ -7,6 +7,7 @@
 //! - Arithmetic operations for `ByteSize`.
 //! - `FromStr` impl for `ByteSize`, allowing for parsing string size representations like "1.5KiB"
 //!   and "521TiB".
+//! - Compile-time byte size literals with the optional `macros` feature.
 //! - Serde support for binary and human-readable deserializers like JSON.
 //! - Enable `schemars-1` to derive `schemars::JsonSchema` on types with `ByteSize` fields.
 //!   The input schema accepts byte counts and strings. The output schema describes Serde's strings.
@@ -19,6 +20,19 @@
 //! use bytesize::ByteSize;
 //!
 //! assert!(ByteSize::kib(4) > ByteSize::kb(4));
+//! ```
+//!
+//! Enable the `macros` feature to parse a string literal at compile time.
+//!
+//! ```
+//! # #[cfg(feature = "macros")]
+//! # {
+//! use bytesize::{ByteSize, bytesize};
+//!
+//! const LIMIT: ByteSize = bytesize!("1.5 GiB");
+//!
+//! assert_eq!(LIMIT, ByteSize::mib(1536));
+//! # }
 //! ```
 //!
 //! Display as human-readable string.
@@ -60,35 +74,14 @@ mod schemars;
 #[cfg(feature = "serde")]
 pub mod serde;
 
+#[cfg(feature = "macros")]
+pub use bytesize_macros::bytesize;
+
 pub use self::display::Display;
 use self::display::Format;
-pub use self::parse::{Unit, UnitParseError};
-
-/// Number of bytes in 1 kilobyte.
-pub const KB: u64 = 1_000;
-/// Number of bytes in 1 megabyte.
-pub const MB: u64 = 1_000_000;
-/// Number of bytes in 1 gigabyte.
-pub const GB: u64 = 1_000_000_000;
-/// Number of bytes in 1 terabyte.
-pub const TB: u64 = 1_000_000_000_000;
-/// Number of bytes in 1 petabyte.
-pub const PB: u64 = 1_000_000_000_000_000;
-/// Number of bytes in 1 exabyte.
-pub const EB: u64 = 1_000_000_000_000_000_000;
-
-/// Number of bytes in 1 kibibyte.
-pub const KIB: u64 = 1_024;
-/// Number of bytes in 1 mebibyte.
-pub const MIB: u64 = 1_048_576;
-/// Number of bytes in 1 gibibyte.
-pub const GIB: u64 = 1_073_741_824;
-/// Number of bytes in 1 tebibyte.
-pub const TIB: u64 = 1_099_511_627_776;
-/// Number of bytes in 1 pebibyte.
-pub const PIB: u64 = 1_125_899_906_842_624;
-/// Number of bytes in 1 exbibyte.
-pub const EIB: u64 = 1_152_921_504_606_846_976;
+pub use bytesize_parser::{
+    EB, EIB, GB, GIB, KB, KIB, MB, MIB, PB, PIB, TB, TIB, Unit, UnitParseError,
+};
 
 /// IEC (binary) units.
 ///
@@ -278,6 +271,7 @@ impl ByteSize {
     /// assert_eq!(ByteSize::from_unit_checked(4, unit), Some(ByteSize::mib(4)));
     /// assert_eq!(ByteSize::from_unit_checked(16, Unit::ExbiByte), None);
     /// ```
+    #[inline]
     pub const fn from_unit_checked(count: u64, unit: Unit) -> Option<Self> {
         match count.checked_mul(unit.bytes()) {
             Some(bytes) => Some(Self(bytes)),
@@ -373,6 +367,7 @@ impl ByteSize {
     /// let unit = "KiB".parse::<Unit>().unwrap();
     /// assert_eq!(ByteSize::b(1536).as_unit(unit), 1.5);
     /// ```
+    #[inline]
     pub const fn as_unit(&self, unit: Unit) -> f64 {
         self.as_u64() as f64 / unit.bytes() as f64
     }

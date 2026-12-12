@@ -9,6 +9,9 @@ license = "Apache-2.0"
 edition = "2024"
 rust-version = "1.85"
 
+[workspace.dependencies]
+bytesize-parser = { version = "2.0.0", path = "crates/bytesize-parser" }
+
 [workspace.lints.rust]
 rust_2018_idioms = { level = "deny", priority = -1 }
 future_incompatible = { level = "deny", priority = -1 }
