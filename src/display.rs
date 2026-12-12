@@ -284,54 +284,57 @@ mod tests {
     use alloc::{format, string::ToString as _};
     use core::fmt::Write as _;
 
+    #[cfg(feature = "std")]
+    use quickcheck_macros::quickcheck;
+
     use super::*;
 
     #[cfg(feature = "std")]
-    quickcheck::quickcheck! {
-        #[test]
-        fn ideal_unit_selection_std_no_std_iec(bytes: ByteSize) -> bool {
-            if bytes.0 < 1025 {
-                return true;
-            }
-
-            let size = bytes.0 as f64;
-
-            ideal_unit_std(size, crate::KIB, crate::LN_KIB) == ideal_unit_no_std(size, crate::KIB)
+    #[quickcheck]
+    fn ideal_unit_selection_std_no_std_iec(bytes: ByteSize) -> bool {
+        if bytes.0 < 1025 {
+            return true;
         }
 
-        #[test]
-        fn ideal_unit_selection_std_no_std_si(bytes: ByteSize) -> bool {
-            if bytes.0 < 1025 {
-                return true;
-            }
+        let size = bytes.0 as f64;
 
-            let size = bytes.0 as f64;
+        ideal_unit_std(size, crate::KIB, crate::LN_KIB) == ideal_unit_no_std(size, crate::KIB)
+    }
 
-            ideal_unit_std(size, crate::KB, crate::LN_KB) == ideal_unit_no_std(size, crate::KB)
+    #[cfg(feature = "std")]
+    #[quickcheck]
+    fn ideal_unit_selection_std_no_std_si(bytes: ByteSize) -> bool {
+        if bytes.0 < 1025 {
+            return true;
         }
 
-        #[test]
-        fn ideal_unit_selection_std_no_std_iec_bits(bytes: ByteSize) -> bool {
-            if bytes.0 < 128 {
-                return true;
-            }
+        let size = bytes.0 as f64;
 
-            let size = bytes.0 as f64 * BITS_PER_BYTE as f64;
+        ideal_unit_std(size, crate::KB, crate::LN_KB) == ideal_unit_no_std(size, crate::KB)
+    }
 
-            ideal_unit_std(size, crate::KIB, crate::LN_KIB)
-                == ideal_unit_no_std(size, crate::KIB)
+    #[cfg(feature = "std")]
+    #[quickcheck]
+    fn ideal_unit_selection_std_no_std_iec_bits(bytes: ByteSize) -> bool {
+        if bytes.0 < 128 {
+            return true;
         }
 
-        #[test]
-        fn ideal_unit_selection_std_no_std_si_bits(bytes: ByteSize) -> bool {
-            if bytes.0 < 125 {
-                return true;
-            }
+        let size = bytes.0 as f64 * BITS_PER_BYTE as f64;
 
-            let size = bytes.0 as f64 * BITS_PER_BYTE as f64;
+        ideal_unit_std(size, crate::KIB, crate::LN_KIB) == ideal_unit_no_std(size, crate::KIB)
+    }
 
-            ideal_unit_std(size, crate::KB, crate::LN_KB) == ideal_unit_no_std(size, crate::KB)
+    #[cfg(feature = "std")]
+    #[quickcheck]
+    fn ideal_unit_selection_std_no_std_si_bits(bytes: ByteSize) -> bool {
+        if bytes.0 < 125 {
+            return true;
         }
+
+        let size = bytes.0 as f64 * BITS_PER_BYTE as f64;
+
+        ideal_unit_std(size, crate::KB, crate::LN_KB) == ideal_unit_no_std(size, crate::KB)
     }
 
     // Regression test for #142 / the `std` vs `no_std` display divergence: `f64::ln()` isn't
