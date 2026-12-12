@@ -7,24 +7,23 @@ impl str::FromStr for ByteSize {
     type Err = String;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
+        // Spaces and tabs around the value are ignored: sizes are commonly copied
+        // out of a config file or a terminal, with a stray space on either side.
+        // Newlines and other Unicode whitespace are still an error, and so is
+        // whitespace *inside* the value (see `when_err`).
+        let value = value.trim_matches(|c| c == ' ' || c == '\t');
+
         if let Ok(v) = value.parse::<u64>() {
             return Ok(Self(v));
         }
         let number = take_while(value, |c| c.is_ascii_digit() || c == '.');
         match number.parse::<f64>() {
+            // A bare number means bytes. Check before skipping whitespace so
+            // trailing newlines and other Unicode whitespace remain invalid.
+            Ok(v) if number.len() == value.len() => Ok(Self(v as u64)),
             Ok(v) => {
                 let suffix = skip_while(&value[number.len()..], char::is_whitespace);
-                // An empty suffix means no unit was given (e.g. "500.0"). Treat it as
-                // plain bytes, matching how bare integers like "500" are parsed by the
-                // `u64` fast path above. Without this, a bare decimal would fall through
-                // to `"".parse::<Unit>()` and fail with a confusing error about parsing
-                // an empty unit.
-                let unit = if suffix.is_empty() {
-                    Ok(Unit::Byte)
-                } else {
-                    suffix.parse::<Unit>()
-                };
-                match unit {
+                match suffix.parse::<Unit>() {
                     // Use exact integer arithmetic when the number has no
                     // fractional part. `f64` only has a 53-bit mantissa, so byte
                     // counts at or above 2^53 would otherwise be rounded (e.g.
@@ -381,6 +380,35 @@ mod tests {
             parse("99999999999999999999"),
             parse("99999999999999999999B")
         );
+    }
+
+    #[test]
+    fn surrounding_spaces_and_tabs_are_ignored() {
+        // shortcut for writing test cases
+        fn parse(s: &str) -> u64 {
+            s.parse::<ByteSize>().unwrap().0
+        }
+
+        // Sizes are commonly copied out of a config file or a terminal with a stray
+        // space or tab on either side of the value.
+        assert_eq!(parse(" 12 MB"), 12 * Unit::MegaByte);
+        assert_eq!(parse("12 MB "), 12 * Unit::MegaByte);
+        assert_eq!(parse("\t12 MB\t"), 12 * Unit::MegaByte);
+        assert_eq!(parse("\t 1.5 KiB  \t"), (1.5 * Unit::KibiByte) as u64);
+        assert_eq!(parse("  521TiB  "), 521 * Unit::TebiByte);
+        assert_eq!(parse(" 500 "), 500);
+        assert_eq!(parse(" 500.0\t"), 500);
+
+        // Only spaces and tabs: a newline or any other Unicode whitespace is an
+        // error, as is whitespace that separates digits or an empty value.
+        assert!("12 MB\n".parse::<ByteSize>().is_err());
+        assert!("\n12 MB".parse::<ByteSize>().is_err());
+        assert!("12 MB\r\n".parse::<ByteSize>().is_err());
+        assert!("12 MB\u{a0}".parse::<ByteSize>().is_err());
+        assert!("500\n".parse::<ByteSize>().is_err());
+        assert!("500.0\u{a0}".parse::<ByteSize>().is_err());
+        assert!(" 1 000 B ".parse::<ByteSize>().is_err());
+        assert!("   ".parse::<ByteSize>().is_err());
     }
 
     #[test]
