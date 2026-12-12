@@ -7,6 +7,12 @@ impl str::FromStr for ByteSize {
     type Err = String;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
+        // Spaces and tabs around the value are ignored: sizes are commonly copied
+        // out of a config file or a terminal, with a stray space on either side.
+        // Newlines and other Unicode whitespace are still an error, and so is
+        // whitespace *inside* the value (see `when_err`).
+        let value = value.trim_matches(|c| c == ' ' || c == '\t');
+
         if let Ok(v) = value.parse::<u64>() {
             return Ok(Self(v));
         }
@@ -344,6 +350,32 @@ mod tests {
         // `f64`-based parsing path.
         assert_eq!(parse("9007199254740993B"), 9_007_199_254_740_993);
         assert_eq!(parse("9007199254740993"), parse("9007199254740993B"));
+    }
+
+    #[test]
+    fn surrounding_spaces_and_tabs_are_ignored() {
+        // shortcut for writing test cases
+        fn parse(s: &str) -> u64 {
+            s.parse::<ByteSize>().unwrap().0
+        }
+
+        // Sizes are commonly copied out of a config file or a terminal with a stray
+        // space or tab on either side of the value.
+        assert_eq!(parse(" 12 MB"), 12 * Unit::MegaByte);
+        assert_eq!(parse("12 MB "), 12 * Unit::MegaByte);
+        assert_eq!(parse("\t12 MB\t"), 12 * Unit::MegaByte);
+        assert_eq!(parse("\t 1.5 KiB  \t"), (1.5 * Unit::KibiByte) as u64);
+        assert_eq!(parse("  521TiB  "), 521 * Unit::TebiByte);
+        assert_eq!(parse(" 500 "), 500);
+
+        // Only spaces and tabs: a newline or any other Unicode whitespace is an
+        // error, as is whitespace that separates digits or an empty value.
+        assert!("12 MB\n".parse::<ByteSize>().is_err());
+        assert!("\n12 MB".parse::<ByteSize>().is_err());
+        assert!("12 MB\r\n".parse::<ByteSize>().is_err());
+        assert!("12 MB\u{a0}".parse::<ByteSize>().is_err());
+        assert!(" 1 000 B ".parse::<ByteSize>().is_err());
+        assert!("   ".parse::<ByteSize>().is_err());
     }
 
     #[test]
