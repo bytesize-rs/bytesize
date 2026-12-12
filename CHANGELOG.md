@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add `Unit::bytes()` and `Unit::symbol()`. Implement `Copy`, `Eq`, and `Hash` for `Unit`.
+- Add `ByteSize::checked_from_unit()` and `ByteSize::as_unit()` for conversions with a selected `Unit`.
 - Allow only spaces and horizontal tabs as whitespace between a number and its unit.
 - Add `ByteSize::ZERO`, `ByteSize::MAX`, and `ByteSize::is_zero()`.
 - Parse bare decimal byte counts with no unit (e.g., `"500.0"`) as bytes, consistent with bare integers like `"500"`.
