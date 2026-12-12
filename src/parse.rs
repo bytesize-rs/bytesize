@@ -16,62 +16,64 @@ impl str::FromStr for ByteSize {
         if let Ok(v) = value.parse::<u64>() {
             return Ok(Self(v));
         }
+
         let number = take_while(value, |c| c.is_ascii_digit() || c == '.');
-        match number.parse::<f64>() {
-            // A bare number means bytes. Check before skipping whitespace so
-            // trailing newlines and other Unicode whitespace remain invalid.
-            Ok(_) if number.len() == value.len() => Ok(Self(mul_decimal(number, 1))),
-            Ok(_) => {
-                let suffix = skip_while(&value[number.len()..], char::is_whitespace);
-                match suffix.parse::<Unit>() {
-                    Ok(u) => Ok(Self(mul_decimal(number, u.factor()))),
-                    Err(error) => Err(format!(
-                        "couldn't parse {suffix:?} into a known SI unit, {error}"
-                    )),
-                }
-            }
-            Err(error) => Err(format!("couldn't parse {value:?} into a ByteSize, {error}")),
+        let (whole, fraction) = number.split_once('.').unwrap_or((number, ""));
+
+        if (whole.is_empty() && fraction.is_empty()) || fraction.contains('.') {
+            // Preserve the errors from the original float parser.
+            let reason = if number.is_empty() {
+                "cannot parse float from empty string"
+            } else {
+                "invalid float literal"
+            };
+
+            return Err(format!(
+                "couldn't parse {value:?} into a ByteSize, {reason}"
+            ));
         }
+
+        // Check before skipping whitespace so trailing newlines remain invalid.
+        let unit = if number.len() == value.len() {
+            Unit::Byte
+        } else {
+            let suffix = skip_while(&value[number.len()..], char::is_whitespace);
+            suffix.parse::<Unit>().map_err(|error| {
+                format!("couldn't parse {suffix:?} into a known SI unit, {error}")
+            })?
+        };
+
+        Ok(Self(scaled_bytes(whole, fraction, unit.factor())))
     }
 }
 
-/// Multiplies a decimal `number` by `factor` using exact integer arithmetic.
+/// Multiplies the decimal `whole.fraction` by `factor` using exact integer arithmetic.
 ///
-/// Going through `f64` loses precision in two ways: byte counts at or above 2^53 are rounded
-/// (e.g. "9007199254740993B" parsed to 9007199254740992), and most decimal fractions have no
-/// exact binary representation, so truncating the product drops a byte (e.g. "2.01 KB" parsed to
-/// 2009). Any fractional byte is truncated and the result saturates at `u64::MAX`.
+/// Truncates fractional bytes and saturates at `u64::MAX` on overflow.
 ///
-/// `number` must consist of ASCII digits with at most one `.`.
-fn mul_decimal(number: &str, factor: u64) -> u64 {
-    debug_assert!(
-        number.bytes().all(|b| b.is_ascii_digit() || b == b'.')
-            && number.bytes().filter(|&b| b == b'.').count() <= 1,
-        "expected ASCII digits with at most one `.`, got {number:?}",
-    );
-
-    let (whole, frac) = number.split_once('.').unwrap_or((number, ""));
-
-    let whole_bytes = whole
-        .bytes()
-        .try_fold(0_u64, |acc, digit| {
-            acc.checked_mul(10)?.checked_add(u64::from(digit - b'0'))
-        })
-        .and_then(|whole| whole.checked_mul(factor));
-
-    let Some(whole_bytes) = whole_bytes else {
-        return u64::MAX;
+/// An `f64` cannot represent every integer above `2^53` or most decimal fractions exactly.
+/// Floating-point rounding can make the byte count too low or too high. For example,
+/// the old parser returned one byte too few for `2.01 KB` and 103 bytes too many for `1.1 EiB`.
+///
+/// `whole` and `fraction` must contain only ASCII digits. Either part can be empty.
+/// `factor` must be in `1..=u64::MAX / 10` so the fractional calculation fits in a `u64`.
+fn scaled_bytes(whole: &str, fraction: &str, factor: u64) -> u64 {
+    let whole = if whole.is_empty() {
+        0
+    } else {
+        whole.parse::<u64>().unwrap_or(u64::MAX)
     };
 
-    // Evaluate `0.<frac> * factor` from the last digit to the first. Since
-    // `floor((d * factor + x) / 10) == floor((d * factor + floor(x)) / 10)` for integer
-    // `d * factor`, flooring at every step gives the exact truncated result. `acc` stays below
-    // `factor`, so `9 * factor + acc` fits in a `u64` for every unit up to EiB.
-    let frac_bytes = frac.bytes().rev().fold(0_u64, |acc, digit| {
-        (u64::from(digit - b'0') * factor + acc) / 10
-    });
+    // Multiply from right to left. Only the carry reaches the whole bytes.
+    // Each step is exact because for integer n, floor((n + x) / 10)
+    // equals floor((n + floor(x)) / 10). The carry stays below factor,
+    // so each step fits in u64 even for EiB (2^60).
+    let mut carry = 0;
+    for digit in fraction.bytes().rev() {
+        carry = (u64::from(digit - b'0') * factor + carry) / 10;
+    }
 
-    whole_bytes.saturating_add(frac_bytes)
+    whole.saturating_mul(factor).saturating_add(carry)
 }
 
 fn take_while<P>(s: &str, mut predicate: P) -> &str
@@ -331,7 +333,10 @@ impl std::error::Error for UnitParseError {}
 
 #[cfg(test)]
 mod tests {
-    use alloc::string::ToString as _;
+    use alloc::{string::ToString as _, vec::Vec};
+
+    use bigdecimal::{BigDecimal, ToPrimitive as _};
+    use quickcheck_macros::quickcheck;
 
     use super::*;
 
@@ -379,9 +384,8 @@ mod tests {
             s.parse::<ByteSize>().unwrap().0
         }
 
-        // 2^53 + 1 is not exactly representable as an `f64`, so the unit-suffix
-        // parsing path must not round it down. Regression test for the
-        // `f64`-based parsing path.
+        // An `f64` cannot represent 2^53 + 1 exactly. Preserve the whole bytes
+        // with or without a unit, even when the input includes a fractional byte.
         assert_eq!(parse("9007199254740993B"), 9_007_199_254_740_993);
         assert_eq!(parse("9007199254740993"), parse("9007199254740993B"));
         assert_eq!(parse("9007199254740993.5B"), 9_007_199_254_740_993);
@@ -395,17 +399,24 @@ mod tests {
             s.parse::<ByteSize>().unwrap().0
         }
 
-        // None of these decimal fractions are exactly representable as an `f64`, so multiplying
-        // in floating point and truncating used to come out one byte short.
+        // Floating-point multiplication followed by truncation lost one byte in each case.
+        assert_eq!(parse("1.001 KB"), 1_001);
         assert_eq!(parse("2.01 KB"), 2_010);
         assert_eq!(parse("4.02KB"), 4_020);
         assert_eq!(parse("2.03 MB"), 2_030_000);
         assert_eq!(parse("2.05 GB"), 2_050_000_000);
         assert_eq!(parse("2.01 TB"), 2_010_000_000_000);
 
+        // The decimal point can appear at either end of the number.
         assert_eq!(parse(".5 KB"), 500);
         assert_eq!(parse("1. KB"), 1_000);
+
+        // Floating-point rounding added 103 bytes to this value.
         assert_eq!(parse("1.1 EiB"), 1_268_213_655_067_531_673);
+
+        // Long fractions include values below one byte and just below 16 EiB.
+        assert_eq!(parse("1.000000000000000001 EB"), crate::EB + 1);
+        assert_eq!(parse(".999999999999999999999999 EiB"), crate::EIB - 1);
         assert_eq!(parse("0.1234567890123456789012345 KiB"), 126);
         assert_eq!(parse("0.000000000000000000001 EiB"), 0);
         assert_eq!(parse("15.999999999999999999 EiB"), u64::MAX - 1);
@@ -418,49 +429,58 @@ mod tests {
             s.parse::<ByteSize>().unwrap().0
         }
 
+        assert_eq!(parse("18446744073709551.616 KB"), u64::MAX);
         assert_eq!(parse("16 EiB"), u64::MAX);
         assert_eq!(parse("16.5 EiB"), u64::MAX);
         assert_eq!(parse("20000000000000000000 B"), u64::MAX);
         assert_eq!(parse("20000000000000000000.5 B"), u64::MAX);
     }
 
-    quickcheck::quickcheck! {
-        #[test]
-        fn mul_decimal_matches_exact_arithmetic(
-            whole: u32,
-            frac: u32,
-            leading_zeros: u8,
-            unit: u8
-        ) -> bool {
-            const FACTORS: [u64; 13] = [
-                1,
-                crate::KB,
-                crate::MB,
-                crate::GB,
-                crate::TB,
-                crate::PB,
-                crate::EB,
-                crate::KIB,
-                crate::MIB,
-                crate::GIB,
-                crate::TIB,
-                crate::PIB,
-                crate::EIB,
-            ];
-            let factor = FACTORS[usize::from(unit) % FACTORS.len()];
+    #[quickcheck]
+    fn decimal_sizes_match_bigdecimal(whole: u32, digits: Vec<u8>, unit: u8) -> bool {
+        const UNITS: [(&str, u64); 13] = [
+            ("B", 1),
+            ("KB", crate::KB),
+            ("MB", crate::MB),
+            ("GB", crate::GB),
+            ("TB", crate::TB),
+            ("PB", crate::PB),
+            ("EB", crate::EB),
+            ("KiB", crate::KIB),
+            ("MiB", crate::MIB),
+            ("GiB", crate::GIB),
+            ("TiB", crate::TIB),
+            ("PiB", crate::PIB),
+            ("EiB", crate::EIB),
+        ];
+        let (suffix, factor) = UNITS[usize::from(unit) % UNITS.len()];
 
-            // Pad with leading zeros so fractions like `.05` are covered too.
-            let frac_digits = format!("{}{frac}", "0".repeat(usize::from(leading_zeros % 8)));
-            let number = format!("{whole}.{frac_digits}");
+        // Generate long fractions, including leading zeros, without a fixed precision limit.
+        let fraction = digits
+            .into_iter()
+            .map(|digit| char::from(b'0' + digit % 10))
+            .collect::<String>();
+        let number = format!("{whole}.{fraction}");
 
-            // `whole * factor` is an integer, so it can be split out of the floor.
-            let scale = 10_u128.pow(frac_digits.len() as u32);
-            let exact = u128::from(whole) * u128::from(factor)
-                + u128::from(frac) * u128::from(factor) / scale;
-            let expected = u64::try_from(exact).unwrap_or(u64::MAX);
+        // Truncate only after scaling. All inputs are nonnegative, so overflow saturates.
+        let bytes = number.parse::<BigDecimal>().unwrap() * factor;
+        let expected = bytes.with_scale(0).to_u64().unwrap_or(u64::MAX);
 
-            mul_decimal(&number, factor) == expected
-        }
+        format!("{number} {suffix}").parse::<ByteSize>() == Ok(ByteSize(expected))
+    }
+
+    #[quickcheck]
+    fn decimal_sizes_match_integer_scaling(bytes: u64) -> bool {
+        let decimal = format!("{}.{:018}", bytes / crate::EB, bytes % crate::EB);
+        let exabytes_round_trip =
+            format!("{decimal} EB").parse::<ByteSize>() == Ok(ByteSize(bytes));
+
+        // Interpret the same decimal as exbibytes. The product fits in u128.
+        let binary = u128::from(bytes) * u128::from(crate::EIB) / u128::from(crate::EB);
+        let exbibytes_match_scaled_bytes = format!("{decimal} EiB").parse::<ByteSize>()
+            == Ok(ByteSize(u64::try_from(binary).unwrap_or(u64::MAX)));
+
+        exabytes_round_trip && exbibytes_match_scaled_bytes
     }
 
     #[test]
@@ -526,8 +546,23 @@ mod tests {
             s.parse::<ByteSize>()
         }
 
-        assert!(parse("").is_err());
-        assert!(parse("a124GB").is_err());
+        assert_eq!(
+            parse("").unwrap_err(),
+            r#"couldn't parse "" into a ByteSize, cannot parse float from empty string"#
+        );
+        assert_eq!(
+            parse("a124GB").unwrap_err(),
+            r#"couldn't parse "a124GB" into a ByteSize, cannot parse float from empty string"#
+        );
+        assert_eq!(
+            parse(".").unwrap_err(),
+            r#"couldn't parse "." into a ByteSize, invalid float literal"#
+        );
+        assert_eq!(
+            parse("1.3.4 KB").unwrap_err(),
+            r#"couldn't parse "1.3.4 KB" into a ByteSize, invalid float literal"#
+        );
+
         assert!(parse("1.3 42.0 B").is_err());
         assert!(parse("1.3 ... B").is_err());
         // The original implementation did not account for the possibility that users may
