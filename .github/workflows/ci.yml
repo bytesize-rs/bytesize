@@ -54,11 +54,12 @@ jobs:
         with:
           tool: just,nextest
 
-      - name: Work around MSRV issues
+      - name: Test (MSRV)
         if: matrix.toolchain.name == 'msrv'
-        run: just downgrade-for-msrv
+        run: just test-msrv
 
       - name: Test
+        if: matrix.toolchain.name == 'stable'
         run: just test
 
       - name: Build (no-std)
