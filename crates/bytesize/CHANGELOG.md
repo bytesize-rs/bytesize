@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add the `deser-0_10` feature to serialize and deserialize `ByteSize` with `deser` (requires Rust 1.88).
+- Add the `deser-0_10` feature for `ByteSize` and the `deser::ExactBytes` adapter for exact byte counts (requires Rust 1.88).
 
 ## 2.8.0
 
