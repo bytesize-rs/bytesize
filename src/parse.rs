@@ -16,13 +16,20 @@ impl str::FromStr for ByteSize {
         if let Ok(v) = value.parse::<u64>() {
             return Ok(Self(v));
         }
-        let number = take_while(value, |c| c.is_ascii_digit() || c == '.');
+
+        // Only ASCII bytes can be part of the number, so it ends on a UTF-8 boundary.
+        let end = value
+            .bytes()
+            .position(|c| !c.is_ascii_digit() && c != b'.')
+            .unwrap_or(value.len());
+        let (number, suffix) = value.split_at(end);
+
         match number.parse::<f64>() {
             // A bare number means bytes. Check before skipping whitespace so
             // trailing newlines and other Unicode whitespace remain invalid.
-            Ok(v) if number.len() == value.len() => Ok(Self(v as u64)),
+            Ok(v) if suffix.is_empty() => Ok(Self(v as u64)),
             Ok(v) => {
-                let suffix = skip_while(&value[number.len()..], char::is_whitespace);
+                let suffix = suffix.trim_start();
                 match suffix.parse::<Unit>() {
                     // Use exact integer arithmetic when the number has no
                     // fractional part. `f64` only has a 53-bit mantissa, so byte
@@ -41,30 +48,6 @@ impl str::FromStr for ByteSize {
             Err(error) => Err(format!("couldn't parse {value:?} into a ByteSize, {error}")),
         }
     }
-}
-
-fn take_while<P>(s: &str, mut predicate: P) -> &str
-where
-    P: FnMut(char) -> bool,
-{
-    let offset = s
-        .chars()
-        .take_while(|ch| predicate(*ch))
-        .map(|ch| ch.len_utf8())
-        .sum();
-    &s[..offset]
-}
-
-fn skip_while<P>(s: &str, mut predicate: P) -> &str
-where
-    P: FnMut(char) -> bool,
-{
-    let offset: usize = s
-        .chars()
-        .skip_while(|ch| predicate(*ch))
-        .map(|ch| ch.len_utf8())
-        .sum();
-    &s[(s.len() - offset)..]
 }
 
 /// Scale unit.
