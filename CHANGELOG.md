@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-- Fix display showing a full unit when the value rounds up, e.g., `1024.0 KiB` is now `1.0 MiB`.
-- Ignore spaces and tabs around a parsed value, so `" 12 MB ".parse::<ByteSize>()` works.
+## 2.7.1
+
+- Values which round up during display now show the higher unit, e.g., `1024.0 KiB` is now `1.0 MiB`.
+- Ignore leading/trailing spaces/tabs during parsing.
 
 ## 2.7.0
 
