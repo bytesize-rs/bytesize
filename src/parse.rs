@@ -333,8 +333,9 @@ impl std::error::Error for UnitParseError {}
 
 #[cfg(test)]
 mod tests {
-    use alloc::string::ToString as _;
+    use alloc::{string::ToString as _, vec::Vec};
 
+    use bigdecimal::{BigDecimal, ToPrimitive as _};
     use quickcheck_macros::quickcheck;
 
     use super::*;
@@ -436,40 +437,36 @@ mod tests {
     }
 
     #[quickcheck]
-    fn scaled_bytes_matches_exact_arithmetic(
-        whole: u32,
-        frac: u32,
-        leading_zeros: u8,
-        unit: u8,
-    ) -> bool {
-        const FACTORS: [u64; 13] = [
-            1,
-            crate::KB,
-            crate::MB,
-            crate::GB,
-            crate::TB,
-            crate::PB,
-            crate::EB,
-            crate::KIB,
-            crate::MIB,
-            crate::GIB,
-            crate::TIB,
-            crate::PIB,
-            crate::EIB,
+    fn decimal_sizes_match_bigdecimal(whole: u32, digits: Vec<u8>, unit: u8) -> bool {
+        const UNITS: [(&str, u64); 13] = [
+            ("B", 1),
+            ("KB", crate::KB),
+            ("MB", crate::MB),
+            ("GB", crate::GB),
+            ("TB", crate::TB),
+            ("PB", crate::PB),
+            ("EB", crate::EB),
+            ("KiB", crate::KIB),
+            ("MiB", crate::MIB),
+            ("GiB", crate::GIB),
+            ("TiB", crate::TIB),
+            ("PiB", crate::PIB),
+            ("EiB", crate::EIB),
         ];
-        let factor = FACTORS[usize::from(unit) % FACTORS.len()];
+        let (suffix, factor) = UNITS[usize::from(unit) % UNITS.len()];
 
-        // Pad with leading zeros so fractions like `.05` are covered too.
-        let frac_digits = format!("{}{frac}", "0".repeat(usize::from(leading_zeros % 8)));
-        let whole_digits = whole.to_string();
+        // Generate long fractions, including leading zeros, without a fixed precision limit.
+        let fraction = digits
+            .into_iter()
+            .map(|digit| char::from(b'0' + digit % 10))
+            .collect::<String>();
+        let number = format!("{whole}.{fraction}");
 
-        // `whole * factor` is an integer, so it can be split out of the floor.
-        let scale = 10_u128.pow(frac_digits.len() as u32);
-        let exact =
-            u128::from(whole) * u128::from(factor) + u128::from(frac) * u128::from(factor) / scale;
-        let expected = u64::try_from(exact).unwrap_or(u64::MAX);
+        // Truncate only after scaling. All inputs are nonnegative, so overflow saturates.
+        let bytes = number.parse::<BigDecimal>().unwrap() * factor;
+        let expected = bytes.with_scale(0).to_u64().unwrap_or(u64::MAX);
 
-        scaled_bytes(&whole_digits, &frac_digits, factor) == expected
+        format!("{number} {suffix}").parse::<ByteSize>() == Ok(ByteSize(expected))
     }
 
     #[quickcheck]
