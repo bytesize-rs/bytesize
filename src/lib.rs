@@ -333,6 +333,114 @@ impl ByteSize {
     }
 }
 
+impl ByteSize {
+    /// Adds two byte counts.
+    ///
+    /// Returns `None` on overflow.
+    ///
+    /// ```
+    /// use bytesize::ByteSize;
+    ///
+    /// assert_eq!(ByteSize::kb(1).checked_add(ByteSize::b(1)), Some(ByteSize::b(1001)));
+    /// ```
+    pub const fn checked_add(self, rhs: Self) -> Option<Self> {
+        match self.0.checked_add(rhs.0) {
+            Some(bytes) => Some(Self(bytes)),
+            None => None,
+        }
+    }
+
+    /// Subtracts a byte count from this size.
+    ///
+    /// Returns `None` if the result would be negative.
+    ///
+    /// ```
+    /// use bytesize::ByteSize;
+    ///
+    /// assert_eq!(ByteSize::b(0).checked_sub(ByteSize::b(1)), None);
+    /// ```
+    pub const fn checked_sub(self, rhs: Self) -> Option<Self> {
+        match self.0.checked_sub(rhs.0) {
+            Some(bytes) => Some(Self(bytes)),
+            None => None,
+        }
+    }
+
+    /// Multiplies this size by a scalar.
+    ///
+    /// Returns `None` on overflow.
+    ///
+    /// ```
+    /// use bytesize::ByteSize;
+    ///
+    /// assert_eq!(ByteSize::eib(8).checked_mul(2), None);
+    /// ```
+    pub const fn checked_mul(self, rhs: u64) -> Option<Self> {
+        match self.0.checked_mul(rhs) {
+            Some(bytes) => Some(Self(bytes)),
+            None => None,
+        }
+    }
+
+    /// Divides this size by a scalar and discards any fractional byte.
+    ///
+    /// Returns `None` if the divisor is zero.
+    ///
+    /// ```
+    /// use bytesize::ByteSize;
+    ///
+    /// assert_eq!(ByteSize::b(5).checked_div(2), Some(ByteSize::b(2)));
+    /// ```
+    pub const fn checked_div(self, rhs: u64) -> Option<Self> {
+        match self.0.checked_div(rhs) {
+            Some(bytes) => Some(Self(bytes)),
+            None => None,
+        }
+    }
+
+    /// Adds two byte counts.
+    ///
+    /// Returns the maximum byte count on overflow.
+    ///
+    /// ```
+    /// use bytesize::ByteSize;
+    ///
+    /// assert_eq!(ByteSize::b(u64::MAX).saturating_add(ByteSize::b(1)), ByteSize::b(u64::MAX));
+    /// ```
+    #[must_use]
+    pub const fn saturating_add(self, rhs: Self) -> Self {
+        Self(self.0.saturating_add(rhs.0))
+    }
+
+    /// Subtracts a byte count from this size.
+    ///
+    /// Returns zero if the result would be negative.
+    ///
+    /// ```
+    /// use bytesize::ByteSize;
+    ///
+    /// assert_eq!(ByteSize::b(1).saturating_sub(ByteSize::b(2)), ByteSize::b(0));
+    /// ```
+    #[must_use]
+    pub const fn saturating_sub(self, rhs: Self) -> Self {
+        Self(self.0.saturating_sub(rhs.0))
+    }
+
+    /// Multiplies this size by a scalar.
+    ///
+    /// Returns the maximum byte count on overflow.
+    ///
+    /// ```
+    /// use bytesize::ByteSize;
+    ///
+    /// assert_eq!(ByteSize::eib(8).saturating_mul(2), ByteSize::b(u64::MAX));
+    /// ```
+    #[must_use]
+    pub const fn saturating_mul(self, rhs: u64) -> Self {
+        Self(self.0.saturating_mul(rhs))
+    }
+}
+
 impl fmt::Display for ByteSize {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let display = self.display();
@@ -526,6 +634,38 @@ where
 #[cfg(test)]
 mod core_tests {
     use super::*;
+
+    #[test]
+    fn checked_arithmetic() {
+        const HALF: Option<ByteSize> = ByteSize::b(5).checked_div(2);
+        let max = ByteSize::b(u64::MAX);
+        let one = ByteSize::b(1);
+        let zero = ByteSize::b(0);
+
+        assert_eq!(one.checked_add(one), Some(ByteSize::b(2)));
+        assert_eq!(max.checked_add(one), None);
+        assert_eq!(one.checked_sub(one), Some(zero));
+        assert_eq!(zero.checked_sub(one), None);
+        assert_eq!(one.checked_mul(u64::MAX), Some(max));
+        assert_eq!(max.checked_mul(2), None);
+        assert_eq!(HALF, Some(ByteSize::b(2)));
+        assert_eq!(zero.checked_div(0), None);
+    }
+
+    #[test]
+    fn saturating_arithmetic() {
+        let max = ByteSize::b(u64::MAX);
+        let one = ByteSize::b(1);
+        let zero = ByteSize::b(0);
+
+        assert_eq!(one.saturating_add(one), ByteSize::b(2));
+        assert_eq!(max.saturating_add(one), max);
+        assert_eq!(max.saturating_sub(one), ByteSize::b(u64::MAX - 1));
+        assert_eq!(zero.saturating_sub(one), zero);
+        assert_eq!(one.saturating_mul(2), ByteSize::b(2));
+        assert_eq!(max.saturating_mul(2), max);
+        assert_eq!(max.saturating_mul(0), zero);
+    }
 
     #[test]
     fn test_arithmetic_op() {
