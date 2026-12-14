@@ -7,42 +7,111 @@ impl str::FromStr for ByteSize {
     type Err = String;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
-        // Ignore spaces and horizontal tabs around the value and before the unit.
-        const WHITESPACE: [char; 2] = [' ', '\t'];
-
-        let value = value.trim_matches(WHITESPACE);
-
-        if let Ok(v) = value.parse::<u64>() {
-            return Ok(Self(v));
-        }
-
-        let number = take_while(value, |c| c.is_ascii_digit() || c == '.');
-        let (whole, fraction) = number.split_once('.').unwrap_or((number, ""));
-
-        if whole.is_empty() && fraction.is_empty() {
-            return Err(format!(
-                "Failed to parse byte size {value:?}: expected a number"
-            ));
-        }
-
-        if fraction.contains('.') {
-            return Err(format!(
-                "Failed to parse byte size {value:?}: multiple decimal points"
-            ));
-        }
-
-        let unit = if number.len() == value.len() {
-            Unit::Byte
-        } else {
-            let suffix = value[number.len()..].trim_start_matches(WHITESPACE);
-
-            suffix.parse::<Unit>().map_err(|UnitParseError(unit)| {
-                format!("Failed to parse byte size {value:?}: unknown unit {unit:?}")
-            })?
-        };
-
-        Ok(Self(scaled_bytes(whole, fraction, unit.factor())))
+        parse_str(value).map_err(ParseError::into_string)
     }
+}
+
+pub(crate) enum ParseError<'a> {
+    ExpectedNumber(&'a str),
+    MultipleDecimalPoints(&'a str),
+    UnknownUnit { value: &'a str, suffix: &'a str },
+}
+
+impl ParseError<'_> {
+    #[cold]
+    fn into_string(self) -> String {
+        match self {
+            Self::ExpectedNumber(value) => {
+                format!("Failed to parse byte size {value:?}: expected a number")
+            }
+            Self::MultipleDecimalPoints(value) => {
+                format!("Failed to parse byte size {value:?}: multiple decimal points")
+            }
+            Self::UnknownUnit { value, suffix } => {
+                let unit = TruncatedUnit(suffix);
+                format!("Failed to parse byte size {value:?}: unknown unit {unit:?}")
+            }
+        }
+    }
+}
+
+#[inline]
+fn trim_start_spaces_and_tabs(mut bytes: &[u8]) -> &[u8] {
+    while let [b' ' | b'\t', rest @ ..] = bytes {
+        bytes = rest;
+    }
+    bytes
+}
+
+#[inline]
+fn trim_spaces_and_tabs(mut bytes: &[u8]) -> &[u8] {
+    bytes = trim_start_spaces_and_tabs(bytes);
+    while let [rest @ .., b' ' | b'\t'] = bytes {
+        bytes = rest;
+    }
+    bytes
+}
+
+pub(crate) fn parse_str(value: &str) -> Result<ByteSize, ParseError<'_>> {
+    // Ignore spaces and horizontal tabs around the value and before the unit.
+    let bytes = trim_spaces_and_tabs(value.as_bytes());
+
+    let mut i = 0;
+    let mut whole: u64 = 0;
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        whole = whole
+            .saturating_mul(10)
+            .saturating_add(u64::from(bytes[i] - b'0'));
+        i += 1;
+    }
+
+    let whole_len = i;
+
+    if i == bytes.len() && whole_len > 0 {
+        return Ok(ByteSize(whole));
+    }
+
+    let fraction = if i < bytes.len() && bytes[i] == b'.' {
+        i += 1;
+        let frac_start = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+
+        if i < bytes.len() && bytes[i] == b'.' {
+            let trimmed = core::str::from_utf8(bytes).unwrap();
+            return Err(ParseError::MultipleDecimalPoints(trimmed));
+        }
+
+        &bytes[frac_start..i]
+    } else {
+        &[]
+    };
+
+    if whole_len == 0 && fraction.is_empty() {
+        let trimmed = core::str::from_utf8(bytes).unwrap();
+        return Err(ParseError::ExpectedNumber(trimmed));
+    }
+
+    let unit = if i == bytes.len() {
+        Unit::Byte
+    } else {
+        let suffix_bytes = trim_start_spaces_and_tabs(&bytes[i..]);
+
+        match parse_unit_bytes(suffix_bytes) {
+            Some(unit) => unit,
+            None => {
+                let trimmed = core::str::from_utf8(bytes).unwrap();
+                let suffix = core::str::from_utf8(suffix_bytes).unwrap();
+                return Err(ParseError::UnknownUnit {
+                    value: trimmed,
+                    suffix,
+                });
+            }
+        }
+    };
+
+    Ok(ByteSize(scaled_bytes(whole, fraction, unit.factor())))
 }
 
 /// Multiplies the decimal `whole.fraction` by `factor` using exact integer arithmetic.
@@ -53,37 +122,19 @@ impl str::FromStr for ByteSize {
 /// Floating-point rounding can make the byte count too low or too high. For example,
 /// the old parser returned one byte too few for `2.01 KB` and 103 bytes too many for `1.1 EiB`.
 ///
-/// `whole` and `fraction` must contain only ASCII digits. Either part can be empty.
+/// `fraction` must contain only ASCII digits and can be empty.
 /// `factor` must be in `1..=u64::MAX / 10` so the fractional calculation fits in a `u64`.
-fn scaled_bytes(whole: &str, fraction: &str, factor: u64) -> u64 {
-    let whole = if whole.is_empty() {
-        0
-    } else {
-        whole.parse::<u64>().unwrap_or(u64::MAX)
-    };
-
+fn scaled_bytes(whole: u64, fraction: &[u8], factor: u64) -> u64 {
     // Multiply from right to left. Only the carry reaches the whole bytes.
     // Each step is exact because for integer n, floor((n + x) / 10)
     // equals floor((n + floor(x)) / 10). The carry stays below factor,
     // so each step fits in u64 even for EiB (2^60).
     let mut carry = 0;
-    for digit in fraction.bytes().rev() {
+    for &digit in fraction.iter().rev() {
         carry = (u64::from(digit - b'0') * factor + carry) / 10;
     }
 
     whole.saturating_mul(factor).saturating_add(carry)
-}
-
-fn take_while<P>(s: &str, mut predicate: P) -> &str
-where
-    P: FnMut(char) -> bool,
-{
-    let offset = s
-        .chars()
-        .take_while(|ch| predicate(*ch))
-        .map(|ch| ch.len_utf8())
-        .sum();
-    &s[..offset]
 }
 
 /// Scale unit.
@@ -272,49 +323,77 @@ mod impl_ops {
     }
 }
 
+#[inline]
+fn parse_unit_bytes(unit: &[u8]) -> Option<Unit> {
+    match unit {
+        [b0] => match b0.to_ascii_lowercase() {
+            b'b' => Some(Unit::Byte),
+            b'k' => Some(Unit::KiloByte),
+            b'm' => Some(Unit::MegaByte),
+            b'g' => Some(Unit::GigaByte),
+            b't' => Some(Unit::TeraByte),
+            b'p' => Some(Unit::PetaByte),
+            b'e' => Some(Unit::ExaByte),
+            _ => None,
+        },
+        [b0, b'b' | b'B'] => match b0.to_ascii_lowercase() {
+            b'k' => Some(Unit::KiloByte),
+            b'm' => Some(Unit::MegaByte),
+            b'g' => Some(Unit::GigaByte),
+            b't' => Some(Unit::TeraByte),
+            b'p' => Some(Unit::PetaByte),
+            b'e' => Some(Unit::ExaByte),
+            _ => None,
+        },
+        [b0, b'i' | b'I'] | [b0, b'i' | b'I', b'b' | b'B'] => match b0.to_ascii_lowercase() {
+            b'k' => Some(Unit::KibiByte),
+            b'm' => Some(Unit::MebiByte),
+            b'g' => Some(Unit::GibiByte),
+            b't' => Some(Unit::TebiByte),
+            b'p' => Some(Unit::PebiByte),
+            b'e' => Some(Unit::ExbiByte),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 impl str::FromStr for Unit {
     type Err = UnitParseError;
 
     fn from_str(unit: &str) -> Result<Self, Self::Err> {
-        match () {
-            _ if unit.eq_ignore_ascii_case("b") => Ok(Self::Byte),
-            _ if unit.eq_ignore_ascii_case("k") | unit.eq_ignore_ascii_case("kb") => {
-                Ok(Self::KiloByte)
-            }
-            _ if unit.eq_ignore_ascii_case("m") | unit.eq_ignore_ascii_case("mb") => {
-                Ok(Self::MegaByte)
-            }
-            _ if unit.eq_ignore_ascii_case("g") | unit.eq_ignore_ascii_case("gb") => {
-                Ok(Self::GigaByte)
-            }
-            _ if unit.eq_ignore_ascii_case("t") | unit.eq_ignore_ascii_case("tb") => {
-                Ok(Self::TeraByte)
-            }
-            _ if unit.eq_ignore_ascii_case("p") | unit.eq_ignore_ascii_case("pb") => {
-                Ok(Self::PetaByte)
-            }
-            _ if unit.eq_ignore_ascii_case("e") | unit.eq_ignore_ascii_case("eb") => {
-                Ok(Self::ExaByte)
-            }
-            _ if unit.eq_ignore_ascii_case("ki") | unit.eq_ignore_ascii_case("kib") => {
-                Ok(Self::KibiByte)
-            }
-            _ if unit.eq_ignore_ascii_case("mi") | unit.eq_ignore_ascii_case("mib") => {
-                Ok(Self::MebiByte)
-            }
-            _ if unit.eq_ignore_ascii_case("gi") | unit.eq_ignore_ascii_case("gib") => {
-                Ok(Self::GibiByte)
-            }
-            _ if unit.eq_ignore_ascii_case("ti") | unit.eq_ignore_ascii_case("tib") => {
-                Ok(Self::TebiByte)
-            }
-            _ if unit.eq_ignore_ascii_case("pi") | unit.eq_ignore_ascii_case("pib") => {
-                Ok(Self::PebiByte)
-            }
-            _ if unit.eq_ignore_ascii_case("ei") | unit.eq_ignore_ascii_case("eib") => {
-                Ok(Self::ExbiByte)
-            }
-            _ => Err(UnitParseError(to_string_truncate(unit))),
+        parse_unit_bytes(unit.as_bytes()).ok_or_else(|| UnitParseError(to_string_truncate(unit)))
+    }
+}
+
+struct TruncatedUnit<'a>(&'a str);
+
+impl fmt::Debug for TruncatedUnit<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        const MAX_UNIT_LEN: usize = 3;
+
+        let unit = self.0;
+        if unit.len() > MAX_UNIT_LEN {
+            // TODO(MSRV 1.91): use ceil_char_boundary
+            let end = if unit.is_char_boundary(3) {
+                3
+            } else if unit.is_char_boundary(4) {
+                4
+            } else if unit.is_char_boundary(5) {
+                5
+            } else if unit.is_char_boundary(6) {
+                6
+            } else {
+                unreachable!("A UTF-8 character boundary must occur within four bytes")
+            };
+
+            let mut buf = [0u8; 9];
+            buf[..end].copy_from_slice(&unit.as_bytes()[..end]);
+            buf[end..end + 3].copy_from_slice(b"...");
+            let truncated = core::str::from_utf8(&buf[..end + 3]).unwrap();
+            fmt::Debug::fmt(truncated, f)
+        } else {
+            fmt::Debug::fmt(unit, f)
         }
     }
 }
@@ -325,18 +404,19 @@ fn to_string_truncate(unit: &str) -> String {
 
     if unit.len() > MAX_UNIT_LEN {
         // TODO(MSRV 1.91): use ceil_char_boundary
-
-        if unit.is_char_boundary(3) {
-            format!("{}...", &unit[..3])
+        let end = if unit.is_char_boundary(3) {
+            3
         } else if unit.is_char_boundary(4) {
-            format!("{}...", &unit[..4])
+            4
         } else if unit.is_char_boundary(5) {
-            format!("{}...", &unit[..5])
+            5
         } else if unit.is_char_boundary(6) {
-            format!("{}...", &unit[..6])
+            6
         } else {
             unreachable!("A UTF-8 character boundary must occur within four bytes")
-        }
+        };
+
+        format!("{}...", &unit[..end])
     } else {
         unit.to_owned()
     }
