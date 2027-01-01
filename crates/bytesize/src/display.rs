@@ -4,6 +4,36 @@ use crate::ByteSize;
 
 const BITS_PER_BYTE: u64 = 8;
 
+const POWERS_SI_U64: [u64; 7] = [
+    1,
+    crate::KB,
+    crate::MB,
+    crate::GB,
+    crate::TB,
+    crate::PB,
+    crate::EB,
+];
+
+const POWERS_IEC_F64: [f64; 7] = [
+    1.0,
+    crate::KIB as f64,
+    crate::MIB as f64,
+    crate::GIB as f64,
+    crate::TIB as f64,
+    crate::PIB as f64,
+    crate::EIB as f64,
+];
+
+const POWERS_SI_F64: [f64; 7] = [
+    1.0,
+    crate::KB as f64,
+    crate::MB as f64,
+    crate::GB as f64,
+    crate::TB as f64,
+    crate::PB as f64,
+    crate::EB as f64,
+];
+
 /// Format / style to use when displaying a [`ByteSize`].
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Format {
@@ -25,12 +55,15 @@ impl Format {
         }
     }
 
-    fn unit_base(self) -> f64 {
-        match self {
-            Format::Iec | Format::IecShort => crate::LN_KIB,
-            Format::Si | Format::SiShort => crate::LN_KB,
-            Format::IecBits => crate::LN_KIB,
-            Format::SiBits => crate::LN_KB,
+    fn is_iec(self) -> bool {
+        matches!(self, Format::Iec | Format::IecShort | Format::IecBits)
+    }
+
+    fn unit_divisors(self) -> &'static [f64; 7] {
+        if self.is_iec() {
+            &POWERS_IEC_F64
+        } else {
+            &POWERS_SI_F64
         }
     }
 
@@ -152,18 +185,12 @@ impl Display {
         self
     }
 
-    fn write_value(&self, f: &mut impl fmt::Write, precision: usize) -> fmt::Result {
+    /// Formats small values and `precision <= 3` into `buf` without floating-point formatting.
+    fn format_fast(&self, buf: &mut [u8; 20], precision: usize) -> Option<usize> {
         let bytes = self.byte_size.as_u64();
-
         let is_bits = self.format.is_bits();
-
         let unit = self.format.unit();
-        #[allow(unused_variables)] // used in std contexts
-        let unit_base = self.format.unit_base();
-
-        let unit_prefixes = self.format.unit_prefixes();
         let unit_separator = self.format.unit_separator();
-        let unit_suffix = self.format.unit_suffix();
 
         let threshold = if is_bits {
             unit.div_ceil(BITS_PER_BYTE)
@@ -178,39 +205,115 @@ impl Display {
                 bytes
             };
 
-            if is_bits {
-                write!(f, "{value}{unit_separator}b")?;
-            } else {
-                write!(f, "{value}{unit_separator}B")?;
+            let mut len = write_u64_small(buf, value);
+            if !unit_separator.is_empty() {
+                buf[len] = b' ';
+                len += 1;
             }
-        } else {
-            let size = bytes as f64 * if is_bits { BITS_PER_BYTE as f64 } else { 1.0 };
+            buf[len] = if is_bits { b'b' } else { b'B' };
+            len += 1;
 
-            #[cfg(feature = "std")]
-            let mut exp = ideal_unit_std(size, unit, unit_base);
-
-            #[cfg(not(feature = "std"))]
-            let mut exp = ideal_unit_no_std(size, unit);
-
-            let mut value = size / unit.pow(exp as u32) as f64;
-
-            // Rounding to `precision` digits can carry the value up to a whole `unit` (e.g.,
-            // 1,048,575 B is 1023.999 KiB, which would print as "1024.0 KiB"), so show it in the
-            // next unit instead ("1.0 MiB").
-            if exp < unit_prefixes.len() && rounds_up_to_unit(value, unit, precision) {
-                exp += 1;
-                value = size / unit.pow(exp as u32) as f64;
-            }
-
-            let unit_prefix = unit_prefixes[exp - 1] as char;
-
-            write!(
-                f,
-                "{value:.precision$}{unit_separator}{unit_prefix}{unit_suffix}",
-            )?;
+            return Some(len);
         }
 
-        Ok(())
+        if precision > 3 {
+            return None;
+        }
+
+        let scale: u64 = match precision {
+            0 => 1,
+            1 => 10,
+            2 => 100,
+            _ => 1_000,
+        };
+
+        let is_iec = self.format.is_iec();
+        let unit_prefixes = self.format.unit_prefixes();
+        let unit_suffix = self.format.unit_suffix();
+
+        let mut exp = ideal_unit(bytes, is_iec, is_bits);
+        let quantity = if is_bits {
+            u128::from(bytes) * u128::from(BITS_PER_BYTE)
+        } else {
+            u128::from(bytes)
+        };
+        let scaled_num = quantity * u128::from(scale);
+
+        let mut rounded = if is_iec {
+            round_half_to_even_pow2(scaled_num, (exp as u32) * 10)
+        } else {
+            round_half_to_even(scaled_num, u128::from(POWERS_SI_U64[exp]))
+        };
+
+        // Rounding to `precision` digits can carry the value up to a whole `unit` (e.g.,
+        // 1,048,575 B is 1023.999 KiB, which would print as "1024.0 KiB"), so show it in the
+        // next unit instead ("1.0 MiB").
+        if exp < unit_prefixes.len() && rounded >= unit * scale {
+            exp += 1;
+            rounded = if is_iec {
+                round_half_to_even_pow2(scaled_num, (exp as u32) * 10)
+            } else {
+                round_half_to_even(scaled_num, u128::from(POWERS_SI_U64[exp]))
+            };
+        }
+
+        let int_part = rounded / scale;
+        let frac_part = rounded % scale;
+
+        let mut len = write_u64_small(buf, int_part);
+
+        if precision > 0 {
+            buf[len] = b'.';
+            len += 1;
+            let mut rem = frac_part;
+            for pos in (len..len + precision).rev() {
+                buf[pos] = b'0' + (rem % 10) as u8;
+                rem /= 10;
+            }
+            len += precision;
+        }
+
+        if !unit_separator.is_empty() {
+            buf[len] = b' ';
+            len += 1;
+        }
+
+        buf[len] = unit_prefixes[exp - 1];
+        len += 1;
+
+        let suffix_bytes = unit_suffix.as_bytes();
+        buf[len..len + suffix_bytes.len()].copy_from_slice(suffix_bytes);
+        len += suffix_bytes.len();
+
+        Some(len)
+    }
+
+    fn write_value_float(&self, f: &mut impl fmt::Write, precision: usize) -> fmt::Result {
+        let bytes = self.byte_size.as_u64();
+        let is_bits = self.format.is_bits();
+        let is_iec = self.format.is_iec();
+        let unit = self.format.unit();
+        let unit_prefixes = self.format.unit_prefixes();
+        let unit_separator = self.format.unit_separator();
+        let unit_suffix = self.format.unit_suffix();
+        let divisors = self.format.unit_divisors();
+
+        let size = bytes as f64 * if is_bits { BITS_PER_BYTE as f64 } else { 1.0 };
+
+        let mut exp = ideal_unit(bytes, is_iec, is_bits);
+        let mut value = size / divisors[exp];
+
+        if exp < unit_prefixes.len() && rounds_up_to_unit(value, unit, precision) {
+            exp += 1;
+            value = size / divisors[exp];
+        }
+
+        let unit_prefix = unit_prefixes[exp - 1] as char;
+
+        write!(
+            f,
+            "{value:.precision$}{unit_separator}{unit_prefix}{unit_suffix}",
+        )
     }
 }
 
@@ -218,55 +321,205 @@ impl fmt::Display for Display {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let precision = f.precision().unwrap_or(1);
 
+        let mut fast_buf = [0u8; 20];
+        if let Some(len) = self.format_fast(&mut fast_buf, precision) {
+            let text = core::str::from_utf8(&fast_buf[..len]).unwrap();
+            return match f.width() {
+                None => f.write_str(text),
+                Some(width) => write_padded(f, text, width),
+            };
+        }
+
         let Some(width) = f.width() else {
-            return self.write_value(f, precision);
+            return self.write_value_float(f, precision);
         };
 
-        // Measure the rounded value and unit. Formatter::pad would also use
-        // precision to truncate the text, which can cut off the unit.
-        let mut counter = CharCounter::default();
-        self.write_value(&mut counter, precision)?;
-
-        let padding = width.saturating_sub(counter.count);
-        let (left, right) = match f.align() {
-            Some(fmt::Alignment::Right) => (padding, 0),
-            Some(fmt::Alignment::Center) => (padding / 2, padding - padding / 2),
-            Some(fmt::Alignment::Left) | None => (0, padding),
-        };
-
-        let mut buf = [0u8; 4];
-        let fill = f.fill().encode_utf8(&mut buf);
-
-        for _ in 0..left {
-            f.write_str(fill)?;
+        let mut stack_buf = StackBuf::new();
+        if self.write_value_float(&mut stack_buf, precision).is_ok() {
+            return write_padded(f, stack_buf.as_str(), width);
         }
 
-        self.write_value(f, precision)?;
+        // Measure the rounded value and unit for very large precision (> ~50 digits).
+        // Formatter::pad would also use precision to truncate the text, which can cut off the unit.
+        let mut counter = ByteCounter::default();
+        self.write_value_float(&mut counter, precision)?;
 
-        for _ in 0..right {
-            f.write_str(fill)?;
+        write_with_padding(f, width.saturating_sub(counter.count), |f| {
+            self.write_value_float(f, precision)
+        })
+    }
+}
+
+#[inline]
+fn write_padded(f: &mut fmt::Formatter<'_>, content: &str, width: usize) -> fmt::Result {
+    // `Display` output is always ASCII, so byte length equals character count.
+    let padding = width.saturating_sub(content.len());
+    if padding == 0 {
+        return f.write_str(content);
+    }
+
+    write_with_padding(f, padding, |f| f.write_str(content))
+}
+
+fn write_with_padding(
+    f: &mut fmt::Formatter<'_>,
+    padding: usize,
+    write_content: impl FnOnce(&mut fmt::Formatter<'_>) -> fmt::Result,
+) -> fmt::Result {
+    let (left, right) = match f.align() {
+        Some(fmt::Alignment::Right) => (padding, 0),
+        Some(fmt::Alignment::Center) => (padding / 2, padding - padding / 2),
+        Some(fmt::Alignment::Left) | None => (0, padding),
+    };
+
+    let mut buf = [0u8; 4];
+    let fill = f.fill().encode_utf8(&mut buf);
+
+    for _ in 0..left {
+        f.write_str(fill)?;
+    }
+
+    write_content(f)?;
+
+    for _ in 0..right {
+        f.write_str(fill)?;
+    }
+
+    Ok(())
+}
+
+struct StackBuf {
+    buf: [u8; 64],
+    len: usize,
+}
+
+impl StackBuf {
+    #[inline]
+    fn new() -> Self {
+        Self {
+            buf: [0; 64],
+            len: 0,
         }
+    }
 
+    #[inline]
+    fn as_str(&self) -> &str {
+        core::str::from_utf8(&self.buf[..self.len]).unwrap()
+    }
+}
+
+impl fmt::Write for StackBuf {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        let bytes = s.as_bytes();
+        let new_len = self.len.checked_add(bytes.len()).ok_or(fmt::Error)?;
+        if new_len > self.buf.len() {
+            return Err(fmt::Error);
+        }
+        self.buf[self.len..new_len].copy_from_slice(bytes);
+        self.len = new_len;
         Ok(())
     }
 }
 
 #[derive(Default)]
-struct CharCounter {
+struct ByteCounter {
     count: usize,
 }
 
-impl fmt::Write for CharCounter {
+impl fmt::Write for ByteCounter {
     fn write_str(&mut self, value: &str) -> fmt::Result {
-        self.count += value.chars().count();
+        // `Display` output is always ASCII.
+        self.count += value.len();
         Ok(())
     }
 }
 
+/// Returns the unit exponent in `1..=6` for `bytes >= threshold`.
+#[inline]
+fn ideal_unit(bytes: u64, is_iec: bool, is_bits: bool) -> usize {
+    if is_iec {
+        let log2 = bytes.ilog2() + if is_bits { 3 } else { 0 };
+        (log2 / 10) as usize
+    } else if is_bits {
+        // 1000^k / 8 is exact for all k >= 1.
+        const SI_BITS_THRESHOLDS: [u64; 5] = [
+            crate::MB / BITS_PER_BYTE,
+            crate::GB / BITS_PER_BYTE,
+            crate::TB / BITS_PER_BYTE,
+            crate::PB / BITS_PER_BYTE,
+            crate::EB / BITS_PER_BYTE,
+        ];
+        1 + SI_BITS_THRESHOLDS.partition_point(|&t| bytes >= t)
+    } else {
+        (bytes.ilog10() / 3) as usize
+    }
+}
+
+#[inline]
+fn round_half_to_even_pow2(num: u128, shift: u32) -> u64 {
+    let quot = num >> shift;
+    let rem = num & ((1u128 << shift) - 1);
+    let half = 1u128 << (shift - 1);
+    if rem > half || (rem == half && (quot & 1) == 1) {
+        (quot + 1) as u64
+    } else {
+        quot as u64
+    }
+}
+
+#[inline]
+fn round_half_to_even(num: u128, den: u128) -> u64 {
+    let quot = num / den;
+    let rem = num % den;
+    let twice_rem = rem * 2;
+    if twice_rem > den || (twice_rem == den && (quot & 1) == 1) {
+        (quot + 1) as u64
+    } else {
+        quot as u64
+    }
+}
+
+/// Writes a small integer (`0..=1023`) as ASCII decimal into `buf` and returns bytes written.
+#[inline]
+fn write_u64_small(buf: &mut [u8], mut n: u64) -> usize {
+    if n < 10 {
+        buf[0] = b'0' + n as u8;
+        return 1;
+    }
+    if n < 100 {
+        buf[0] = b'0' + (n / 10) as u8;
+        buf[1] = b'0' + (n % 10) as u8;
+        return 2;
+    }
+    if n < 1000 {
+        buf[0] = b'0' + (n / 100) as u8;
+        let rem = n % 100;
+        buf[1] = b'0' + (rem / 10) as u8;
+        buf[2] = b'0' + (rem % 10) as u8;
+        return 3;
+    }
+
+    let mut tmp = [0u8; 20];
+    let mut i = 20;
+    while n > 0 {
+        i -= 1;
+        tmp[i] = b'0' + (n % 10) as u8;
+        n /= 10;
+    }
+    let len = 20 - i;
+    buf[..len].copy_from_slice(&tmp[i..]);
+    len
+}
+
 /// Returns true if `value` (which is below `unit`) is shown as `unit` or more when rounded to
 /// `precision` decimal places.
+#[inline]
 fn rounds_up_to_unit(value: f64, unit: u64, precision: usize) -> bool {
     let unit = unit as f64;
+    if value < unit - 0.5 {
+        return false;
+    }
+
     let mut half_last_digit = 0.5;
 
     for _ in 0..precision {
@@ -281,60 +534,11 @@ fn rounds_up_to_unit(value: f64, unit: u64, precision: usize) -> bool {
     value >= unit - half_last_digit
 }
 
-#[allow(dead_code)] // used in no-std contexts
-fn ideal_unit_no_std(size: f64, unit: u64) -> usize {
-    assert!(
-        size >= unit as f64,
-        "Expected a size of at least {unit}, got {size}"
-    );
-
-    let mut ideal_prefix = 0;
-    let mut ideal_size = size;
-
-    loop {
-        ideal_prefix += 1;
-        ideal_size /= unit as f64;
-
-        if ideal_size < unit as f64 {
-            break;
-        }
-    }
-
-    ideal_prefix
-}
-
-#[cfg(feature = "std")]
-#[allow(dead_code)] // used in std contexts
-fn ideal_unit_std(size: f64, unit: u64, unit_base: f64) -> usize {
-    assert!(
-        size >= unit as f64,
-        "Expected a size of at least {unit}, got {size}"
-    );
-
-    // `ln()` is a fast approximation, but it's not precise enough to trust at power-of-`unit`
-    // boundaries: `f64::ln` can round such that `size.ln() / unit_base` lands one exponent above
-    // or below the correct value (see #142), which previously could underflow `exp - 1` and panic,
-    // or silently pick the wrong unit prefix. Nudge the approximation to the exact boundary using
-    // integer-exact `powi` checks, matching the (slower but exact) loop in `ideal_unit_no_std`.
-    let unit = unit as f64;
-    let mut exp = ((size.ln() / unit_base) as isize).max(1);
-
-    while exp > 1 && size / unit.powi(exp as i32 - 1) < unit {
-        exp -= 1;
-    }
-    while size / unit.powi(exp as i32) >= unit {
-        exp += 1;
-    }
-
-    exp as usize
-}
-
 #[cfg(test)]
 mod tests {
     use alloc::{format, string::ToString as _};
     use core::fmt::Write as _;
 
-    #[cfg(feature = "std")]
     use quickcheck_macros::quickcheck;
 
     use super::*;
@@ -357,62 +561,72 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "std")]
+    fn ideal_unit_reference(size: f64, unit: u64) -> usize {
+        assert!(
+            size >= unit as f64,
+            "Expected a size of at least {unit}, got {size}"
+        );
+
+        let mut ideal_prefix = 0;
+        let mut ideal_size = size;
+
+        loop {
+            ideal_prefix += 1;
+            ideal_size /= unit as f64;
+
+            if ideal_size < unit as f64 {
+                break;
+            }
+        }
+
+        ideal_prefix
+    }
     #[quickcheck]
-    fn ideal_unit_selection_std_no_std_iec(bytes: ByteSize) -> bool {
+    fn ideal_unit_selection_iec(bytes: ByteSize) -> bool {
         if bytes.0 < 1025 {
             return true;
         }
 
         let size = bytes.0 as f64;
 
-        ideal_unit_std(size, crate::KIB, crate::LN_KIB) == ideal_unit_no_std(size, crate::KIB)
+        ideal_unit(bytes.0, true, false) == ideal_unit_reference(size, crate::KIB)
     }
 
-    #[cfg(feature = "std")]
     #[quickcheck]
-    fn ideal_unit_selection_std_no_std_si(bytes: ByteSize) -> bool {
+    fn ideal_unit_selection_si(bytes: ByteSize) -> bool {
         if bytes.0 < 1025 {
             return true;
         }
 
         let size = bytes.0 as f64;
 
-        ideal_unit_std(size, crate::KB, crate::LN_KB) == ideal_unit_no_std(size, crate::KB)
+        ideal_unit(bytes.0, false, false) == ideal_unit_reference(size, crate::KB)
     }
 
-    #[cfg(feature = "std")]
     #[quickcheck]
-    fn ideal_unit_selection_std_no_std_iec_bits(bytes: ByteSize) -> bool {
+    fn ideal_unit_selection_iec_bits(bytes: ByteSize) -> bool {
         if bytes.0 < 128 {
             return true;
         }
 
         let size = bytes.0 as f64 * BITS_PER_BYTE as f64;
 
-        ideal_unit_std(size, crate::KIB, crate::LN_KIB) == ideal_unit_no_std(size, crate::KIB)
+        ideal_unit(bytes.0, true, true) == ideal_unit_reference(size, crate::KIB)
     }
 
-    #[cfg(feature = "std")]
     #[quickcheck]
-    fn ideal_unit_selection_std_no_std_si_bits(bytes: ByteSize) -> bool {
+    fn ideal_unit_selection_si_bits(bytes: ByteSize) -> bool {
         if bytes.0 < 125 {
             return true;
         }
 
         let size = bytes.0 as f64 * BITS_PER_BYTE as f64;
 
-        ideal_unit_std(size, crate::KB, crate::LN_KB) == ideal_unit_no_std(size, crate::KB)
+        ideal_unit(bytes.0, false, true) == ideal_unit_reference(size, crate::KB)
     }
 
-    // Regression test for #142 / the `std` vs `no_std` display divergence: `f64::ln()` isn't
-    // precise enough to trust right at a power-of-`unit` boundary, so `ideal_unit_std` used to
-    // disagree with the exact, loop-based `ideal_unit_no_std` for sizes just below 1024^5 bytes
-    // (and the equivalent 1000^5 boundary for SI units) — previously "1.0 PiB" under the `std`
-    // feature vs "1024.0 TiB" without it, for the exact same byte count.
-    #[cfg(feature = "std")]
     #[test]
-    fn ideal_unit_std_matches_no_std_near_pebi_boundary() {
+    fn ideal_unit_matches_reference_near_pebi_boundary() {
         for bytes in [
             1_125_899_906_842_621u64, // 1024^5 - 3
             1_125_899_906_842_622,    // 1024^5 - 2
@@ -421,9 +635,9 @@ mod tests {
         ] {
             let size = bytes as f64;
             assert_eq!(
-                ideal_unit_std(size, crate::KIB, crate::LN_KIB),
-                ideal_unit_no_std(size, crate::KIB),
-                "IEC unit selection differs for {bytes} bytes with and without std",
+                ideal_unit(bytes, true, false),
+                ideal_unit_reference(size, crate::KIB),
+                "IEC unit selection differs for {bytes} bytes",
             );
         }
 
@@ -436,9 +650,9 @@ mod tests {
         ] {
             let size = bytes as f64;
             assert_eq!(
-                ideal_unit_std(size, crate::KB, crate::LN_KB),
-                ideal_unit_no_std(size, crate::KB),
-                "SI unit selection differs for {bytes} bytes with and without std",
+                ideal_unit(bytes, false, false),
+                ideal_unit_reference(size, crate::KB),
+                "SI unit selection differs for {bytes} bytes",
             );
         }
     }
