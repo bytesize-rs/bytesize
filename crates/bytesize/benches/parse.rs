@@ -2,11 +2,33 @@
 
 use std::hint::black_box;
 
-use bytesize::ByteSize;
+use bytesize::{ByteSize, ParseOptions, ShortUnits, Unit};
 
-#[divan::bench(args = ["4096", "42 MB", "42 MiB", "1.5 GiB"], sample_size = 2048)]
+#[divan::bench(args = ["4096", "1G", "42 MB", "42 MiB", "1.5 GiB"], sample_size = 2048)]
 fn parse_bytesize(input: &str) -> ByteSize {
     black_box(input).parse().unwrap()
+}
+
+#[divan::bench(args = ["G", "GiB"], sample_size = 2048)]
+fn parse_unit(input: &str) -> Unit {
+    black_box(input).parse().unwrap()
+}
+
+#[divan::bench(args = ["1G", "42 MB", "42 MiB"], sample_size = 2048)]
+fn parse_iec_short(bencher: divan::Bencher<'_, '_>, input: &str) {
+    let mut options = ParseOptions::default();
+    options.short_units(ShortUnits::Iec);
+    let options = black_box(&options);
+
+    bencher.bench(|| options.parse(black_box(input)).unwrap());
+}
+
+#[divan::bench(sample_size = 2048)]
+fn parse_iec_short_once() -> ByteSize {
+    ParseOptions::default()
+        .short_units(ShortUnits::Iec)
+        .parse(black_box("1G"))
+        .unwrap()
 }
 
 #[divan::bench(sample_size = 128)]

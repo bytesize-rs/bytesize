@@ -3,17 +3,84 @@ use core::{fmt, str};
 
 use super::ByteSize;
 
-impl str::FromStr for ByteSize {
-    type Err = String;
+/// How [`ParseOptions::short_units`] interprets a prefix such as `G` on its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ShortUnits {
+    /// Use powers of 1000, as in [`Display::si_short`](crate::Display::si_short).
+    #[default]
+    Si,
 
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
+    /// Use powers of 1024, as in [`Display::iec_short`](crate::Display::iec_short).
+    Iec,
+
+    /// Reject ambiguous prefixes. For example, use `GB` or `GiB` instead of `G`.
+    Reject,
+}
+
+/// Options for parsing a [`ByteSize`] or a [`Unit`].
+///
+/// The defaults match [`str::parse`]. Configure the parser once and reuse it.
+///
+/// ```
+/// use bytesize::{ByteSize, ParseOptions, ShortUnits, Unit};
+///
+/// let mut options = ParseOptions::default();
+/// options.short_units(ShortUnits::Iec);
+///
+/// assert_eq!(options.parse("1G"), Ok(ByteSize::gib(1)));
+/// assert_eq!(options.parse("1GB"), Ok(ByteSize::gb(1)));
+/// assert_eq!(options.parse_unit("G").unwrap(), Unit::GibiByte);
+/// ```
+#[derive(Clone, Debug, Default)]
+pub struct ParseOptions {
+    short_units: ShortUnits,
+}
+
+impl ParseOptions {
+    /// Set how to interpret `K`, `M`, `G`, `T`, `P`, and `E`, in either case.
+    ///
+    /// The default is [`ShortUnits::Si`]. This setting has no effect on explicit
+    /// units such as `B`, `GB`, `Gi`, or `GiB`. A number without a unit counts bytes.
+    ///
+    /// ```
+    /// use bytesize::{ByteSize, ParseOptions, ShortUnits};
+    ///
+    /// let mut options = ParseOptions::default();
+    /// options.short_units(ShortUnits::Reject);
+    ///
+    /// assert!(options.parse("1G").is_err());
+    /// assert_eq!(options.parse("1GiB"), Ok(ByteSize::gib(1)));
+    /// ```
+    pub fn short_units(&mut self, units: ShortUnits) -> &mut Self {
+        self.short_units = units;
+        self
+    }
+
+    /// Parse a size with these options.
+    ///
+    /// Spaces and horizontal tabs are allowed around the size and before the unit.
+    /// Fractional bytes are discarded after scaling. Values above [`ByteSize::MAX`]
+    /// saturate at that limit.
+    ///
+    /// ```
+    /// use bytesize::{ByteSize, ParseOptions, ShortUnits};
+    ///
+    /// let size = ParseOptions::default()
+    ///     .short_units(ShortUnits::Iec)
+    ///     .parse("1.5K")?;
+    ///
+    /// assert_eq!(size, ByteSize::b(1536));
+    /// # Ok::<(), String>(())
+    /// ```
+    pub fn parse(&self, value: &str) -> Result<ByteSize, String> {
         // Ignore spaces and horizontal tabs around the value and before the unit.
         const WHITESPACE: [char; 2] = [' ', '\t'];
 
         let value = value.trim_matches(WHITESPACE);
 
         if let Ok(v) = value.parse::<u64>() {
-            return Ok(Self(v));
+            return Ok(ByteSize(v));
         }
 
         let number = take_while(value, |c| c.is_ascii_digit() || c == '.');
@@ -36,12 +103,67 @@ impl str::FromStr for ByteSize {
         } else {
             let suffix = value[number.len()..].trim_start_matches(WHITESPACE);
 
-            suffix.parse::<Unit>().map_err(|UnitParseError(unit)| {
-                format!("Failed to parse byte size {value:?}: unknown unit {unit:?}")
+            self.resolve_unit(suffix).map_err(|kind| {
+                let unit = to_string_truncate(suffix);
+
+                match kind {
+                    UnitErrorKind::Unknown => {
+                        format!("Failed to parse byte size {value:?}: unknown unit {unit:?}")
+                    }
+                    UnitErrorKind::Ambiguous => {
+                        format!("Failed to parse byte size {value:?}: ambiguous unit {unit:?}")
+                    }
+                }
             })?
         };
 
-        Ok(Self(scaled_bytes(whole, fraction, unit.factor())))
+        Ok(ByteSize(scaled_bytes(whole, fraction, unit.factor())))
+    }
+
+    /// Parse a unit symbol with these options. Unit symbols are ASCII case-insensitive.
+    /// Surrounding whitespace is invalid.
+    #[inline]
+    pub fn parse_unit(&self, unit: &str) -> Result<Unit, UnitParseError> {
+        self.resolve_unit(unit).map_err(|kind| UnitParseError {
+            unit: to_string_truncate(unit),
+            kind,
+        })
+    }
+
+    #[inline]
+    fn resolve_unit(&self, unit: &str) -> Result<Unit, UnitErrorKind> {
+        let (prefix, units) = match unit.as_bytes() {
+            [b'B' | b'b'] => return Ok(Unit::Byte),
+            [prefix] => (prefix, self.short_units),
+            [prefix, b'B' | b'b'] => (prefix, ShortUnits::Si),
+            [prefix, b'i' | b'I'] | [prefix, b'i' | b'I', b'B' | b'b'] => (prefix, ShortUnits::Iec),
+            _ => return Err(UnitErrorKind::Unknown),
+        };
+
+        let (si, iec) = match prefix.to_ascii_uppercase() {
+            b'K' => (Unit::KiloByte, Unit::KibiByte),
+            b'M' => (Unit::MegaByte, Unit::MebiByte),
+            b'G' => (Unit::GigaByte, Unit::GibiByte),
+            b'T' => (Unit::TeraByte, Unit::TebiByte),
+            b'P' => (Unit::PetaByte, Unit::PebiByte),
+            b'E' => (Unit::ExaByte, Unit::ExbiByte),
+            _ => return Err(UnitErrorKind::Unknown),
+        };
+
+        match units {
+            ShortUnits::Si => Ok(si),
+            ShortUnits::Iec => Ok(iec),
+            ShortUnits::Reject => Err(UnitErrorKind::Ambiguous),
+        }
+    }
+}
+
+impl str::FromStr for ByteSize {
+    type Err = String;
+
+    #[inline]
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        ParseOptions::default().parse(value)
     }
 }
 
@@ -275,47 +397,9 @@ mod impl_ops {
 impl str::FromStr for Unit {
     type Err = UnitParseError;
 
+    #[inline]
     fn from_str(unit: &str) -> Result<Self, Self::Err> {
-        match () {
-            _ if unit.eq_ignore_ascii_case("b") => Ok(Self::Byte),
-            _ if unit.eq_ignore_ascii_case("k") | unit.eq_ignore_ascii_case("kb") => {
-                Ok(Self::KiloByte)
-            }
-            _ if unit.eq_ignore_ascii_case("m") | unit.eq_ignore_ascii_case("mb") => {
-                Ok(Self::MegaByte)
-            }
-            _ if unit.eq_ignore_ascii_case("g") | unit.eq_ignore_ascii_case("gb") => {
-                Ok(Self::GigaByte)
-            }
-            _ if unit.eq_ignore_ascii_case("t") | unit.eq_ignore_ascii_case("tb") => {
-                Ok(Self::TeraByte)
-            }
-            _ if unit.eq_ignore_ascii_case("p") | unit.eq_ignore_ascii_case("pb") => {
-                Ok(Self::PetaByte)
-            }
-            _ if unit.eq_ignore_ascii_case("e") | unit.eq_ignore_ascii_case("eb") => {
-                Ok(Self::ExaByte)
-            }
-            _ if unit.eq_ignore_ascii_case("ki") | unit.eq_ignore_ascii_case("kib") => {
-                Ok(Self::KibiByte)
-            }
-            _ if unit.eq_ignore_ascii_case("mi") | unit.eq_ignore_ascii_case("mib") => {
-                Ok(Self::MebiByte)
-            }
-            _ if unit.eq_ignore_ascii_case("gi") | unit.eq_ignore_ascii_case("gib") => {
-                Ok(Self::GibiByte)
-            }
-            _ if unit.eq_ignore_ascii_case("ti") | unit.eq_ignore_ascii_case("tib") => {
-                Ok(Self::TebiByte)
-            }
-            _ if unit.eq_ignore_ascii_case("pi") | unit.eq_ignore_ascii_case("pib") => {
-                Ok(Self::PebiByte)
-            }
-            _ if unit.eq_ignore_ascii_case("ei") | unit.eq_ignore_ascii_case("eib") => {
-                Ok(Self::ExbiByte)
-            }
-            _ => Err(UnitParseError(to_string_truncate(unit))),
-        }
+        ParseOptions::default().parse_unit(unit)
     }
 }
 
@@ -344,11 +428,25 @@ fn to_string_truncate(unit: &str) -> String {
 
 /// Error returned when parsing a [`Unit`] fails.
 #[derive(Debug)]
-pub struct UnitParseError(String);
+pub struct UnitParseError {
+    unit: String,
+    kind: UnitErrorKind,
+}
+
+#[derive(Debug)]
+enum UnitErrorKind {
+    Unknown,
+    Ambiguous,
+}
 
 impl fmt::Display for UnitParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Unknown byte unit {:?}", self.0)
+        let reason = match self.kind {
+            UnitErrorKind::Unknown => "Unknown",
+            UnitErrorKind::Ambiguous => "Ambiguous",
+        };
+
+        write!(f, "{reason} byte unit {:?}", self.unit)
     }
 }
 
@@ -362,6 +460,82 @@ mod tests {
     use quickcheck_macros::quickcheck;
 
     use super::*;
+
+    #[test]
+    fn short_unit_policies() {
+        let mut options = ParseOptions::default();
+
+        for (prefix, si, iec) in [
+            ("K", Unit::KiloByte, Unit::KibiByte),
+            ("M", Unit::MegaByte, Unit::MebiByte),
+            ("G", Unit::GigaByte, Unit::GibiByte),
+            ("T", Unit::TeraByte, Unit::TebiByte),
+            ("P", Unit::PetaByte, Unit::PebiByte),
+            ("E", Unit::ExaByte, Unit::ExbiByte),
+        ] {
+            for short in [prefix, &prefix.to_ascii_lowercase()] {
+                let size = format!("1{short}");
+
+                assert_eq!(short.parse::<Unit>().unwrap(), si);
+                assert_eq!(size.parse::<ByteSize>(), Ok(ByteSize(si.bytes())));
+
+                for (policy, expected) in [(ShortUnits::Iec, iec), (ShortUnits::Si, si)] {
+                    options.short_units(policy);
+                    assert_eq!(options.parse_unit(short).unwrap(), expected);
+                    assert_eq!(options.parse(&size), Ok(ByteSize(expected.bytes())));
+                }
+
+                options.short_units(ShortUnits::Reject);
+                assert!(options.parse_unit(short).is_err());
+                assert!(options.parse(&size).is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn only_ambiguous_units_depend_on_short_units() {
+        let mut options = ParseOptions::default();
+
+        for policy in [ShortUnits::Si, ShortUnits::Iec, ShortUnits::Reject] {
+            options.short_units(policy);
+
+            for (input, expected) in [
+                ("1", ByteSize::b(1)),
+                ("1B", ByteSize::b(1)),
+                ("1b", ByteSize::b(1)),
+                ("1Gb", ByteSize::gb(1)),
+                ("1Gi", ByteSize::gib(1)),
+                ("1gIB", ByteSize::gib(1)),
+            ] {
+                assert_eq!(
+                    options.parse(input),
+                    Ok(expected),
+                    "{input} with {policy:?}"
+                );
+            }
+
+            for unit in ["X", "GG", "µ", " G "] {
+                assert_eq!(
+                    options.parse_unit(unit).unwrap_err().to_string(),
+                    format!("Unknown byte unit {unit:?}")
+                );
+            }
+        }
+
+        options.short_units(ShortUnits::Iec);
+        assert_eq!(options.parse(" 1.5\tK "), Ok(ByteSize::b(1536)));
+        assert_eq!(options.parse("16E"), Ok(ByteSize::MAX));
+
+        options.short_units(ShortUnits::Reject);
+        assert_eq!(
+            options.parse_unit("G").unwrap_err().to_string(),
+            r#"Ambiguous byte unit "G""#
+        );
+        assert_eq!(
+            options.parse("1G").unwrap_err(),
+            r#"Failed to parse byte size "1G": ambiguous unit "G""#
+        );
+    }
 
     #[test]
     fn unit_metadata() {

@@ -107,6 +107,10 @@ impl Display {
     /// E.g., `11.8M`.
     ///
     /// Designed to produce output compatible with `sort -h`.
+    ///
+    /// The default parser reads these prefixes as decimal units. To read them as binary
+    /// units, set [`ParseOptions::short_units`](crate::ParseOptions::short_units) to
+    /// [`ShortUnits::Iec`](crate::ShortUnits::Iec).
     #[must_use]
     #[doc(alias = "binary")]
     pub const fn iec_short(mut self) -> Self {
