@@ -70,7 +70,7 @@ impl<'de> Deserialize<'de> for ByteSize {
             }
 
             fn visit_str<E: de::Error>(self, value: &str) -> Result<Self::Value, E> {
-                if let Ok(val) = value.parse() {
+                if let Ok(val) = crate::parse::parse_str(value) {
                     Ok(val)
                 } else {
                     Err(E::invalid_value(
