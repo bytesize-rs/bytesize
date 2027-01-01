@@ -1,0 +1,23 @@
+[package]
+name = "bytesize-rate"
+description = "Compute, parse, and format data transfer rates with ByteSize and Duration"
+version = "0.1.0"
+keywords = ["byte", "rate", "throughput", "bandwidth", "format"]
+categories = ["development-tools", "network-programming", "no-std"]
+repository.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[package.metadata.cargo_check_external_types]
+allowed_external_types = ["bytesize::*"]
+
+[features]
+default = ["std"]
+std = ["bytesize/std"]
+
+[dependencies]
+bytesize = { version = "2.7.1", path = "../bytesize", default-features = false }
+
+[lints]
+workspace = true
