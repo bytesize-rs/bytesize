@@ -48,6 +48,20 @@ assert_eq!("4.0 Kib", ByteSize::b(512).display().iec_bits().to_string());
 assert_eq!("4.1 kb", ByteSize::b(512).display().si_bits().to_string());
 ```
 
+By default, `1G` means one gigabyte. Use `ParseOptions` to read short units as binary units or to reject ambiguous input.
+
+```rust
+use bytesize::{ByteSize, ParseOptions, ShortUnits};
+
+assert_eq!("1G".parse::<ByteSize>(), Ok(ByteSize::gb(1)));
+
+let mut options = ParseOptions::default();
+options.short_units(ShortUnits::Iec);
+
+assert_eq!(options.parse("1G"), Ok(ByteSize::gib(1)));
+assert_eq!(options.parse("1GB"), Ok(ByteSize::gb(1)));
+```
+
 Arithmetic operations are supported.
 
 ```rust

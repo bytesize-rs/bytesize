@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `ParseOptions` and `ShortUnits` to interpret single-letter prefixes such as `G` as SI or IEC units, or to reject them. The default remains SI.
+
 ## 2.9.0
 
 - Add the `deser-0_10` crate feature to support (de)serializing with `deser` v0.10.
